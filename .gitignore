@@ -1,0 +1,25 @@
+# Dependencies & temporary artifacts
+node_modules/
+*.tmp
+*.log
+npm-debug.log*
+coverage/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Local secrets / environment files
+.env
+.env.*
+
+# Release zip staging
+*.zip
+*.tar.gz
+*.tgz
+
+# Note: `sidecars/launcher_pane/index.html` and `src/ui/console/dist.html`
+# are intentionally committed so users can install and run AGY Vault with zero build step.

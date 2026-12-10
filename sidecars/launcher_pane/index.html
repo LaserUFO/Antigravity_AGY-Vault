@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>AGY Vault · 插件维护台</title>
+  <script src="/preload.js"></script>
+  <style>
+:root {
+  color-scheme: light dark;
+  --av-page: #f5f6f8;
+  --av-bg: #ffffff;
+  --av-card: #ffffff;
+  --av-control: #e8edf4;
+  --av-hover: #e9edf3;
+  --av-border: #ccd3df;
+  --av-sep: rgba(24, 37, 59, 0.12);
+  --av-text: #202631;
+  --av-label: #515c6b;
+  --av-muted: #596575;
+  --av-accent: #315fc4;
+  --av-accent-text: #ffffff;
+  --av-ok: #347451;
+  --av-warn: #8b601b;
+  --av-danger: #b13c3c;
+  --av-dot: #707b8a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --av-page: #121315;
+    --av-bg: #1c1d1f;
+    --av-card: #2a2c2f;
+    --av-control: #383b3f;
+    --av-hover: #292b2e;
+    --av-border: #41454d;
+    --av-sep: rgba(255, 255, 255, 0.08);
+    --av-text: #e1e3e7;
+    --av-label: #b8bdc5;
+    --av-muted: #adb2ba;
+    --av-accent: #85a8ff;
+    --av-accent-text: #121315;
+    --av-ok: #8bb19b;
+    --av-warn: #d7b079;
+    --av-danger: #e99b9b;
+    --av-dot: #777c84;
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --av-page: #f5f6f8;
+  --av-bg: #ffffff;
+  --av-card: #ffffff;
+  --av-control: #e8edf4;
+  --av-hover: #e9edf3;
+  --av-border: #ccd3df;
+  --av-sep: rgba(24, 37, 59, 0.12);
+  --av-text: #202631;
+  --av-label: #515c6b;
+  --av-muted: #596575;
+  --av-accent: #315fc4;
+  --av-accent-text: #ffffff;
+  --av-ok: #347451;
+  --av-warn: #8b601b;
+  --av-danger: #b13c3c;
+  --av-dot: #707b8a;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --av-page: #121315;
+  --av-bg: #1c1d1f;
+  --av-card: #2a2c2f;
+  --av-control: #383b3f;
+  --av-hover: #292b2e;
+  --av-border: #41454d;
+  --av-sep: rgba(255, 255, 255, 0.08);
+  --av-text: #e1e3e7;
+  --av-label: #b8bdc5;
+  --av-muted: #adb2ba;
+  --av-accent: #85a8ff;
+  --av-accent-text: #121315;
+  --av-ok: #8bb19b;
+  --av-warn: #d7b079;
+  --av-danger: #e99b9b;
+  --av-dot: #777c84;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--av-bg);
+  color: var(--av-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.icon-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.panel-shell {
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 0 10px;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 39px;
+  padding: 0 11px;
+  border-bottom: 1px solid var(--av-sep);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+.brand-icon { color: var(--av-accent); }
+.brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--av-dot);
+  flex: none;
+}
+.status-dot.live { background: var(--av-ok); }
+.version-tag {
+  flex: none;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--av-ok);
+  background: var(--av-control);
+  border: 1px solid var(--av-sep);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.header-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+button:focus-visible { outline: 2px solid var(--av-accent); outline-offset: 2px; }
+button:active { transform: scale(0.98); }
+
+.icon-btn {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  color: var(--av-muted);
+  border-color: var(--av-sep);
+}
+.icon-btn:hover { background: var(--av-hover); color: var(--av-text); border-color: var(--av-border); }
+
+.link-pill {
+  flex: none;
+  white-space: nowrap;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  background: var(--av-control);
+  color: var(--av-label);
+  border-color: var(--av-sep);
+}
+.link-pill:hover { background: var(--av-hover); color: var(--av-text); }
+
+.metric-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 11px;
+}
+.metric-chip {
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: var(--av-control);
+  border: 1px solid var(--av-sep);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.metric-lbl { font-size: 10.5px; color: var(--av-muted); white-space: nowrap; }
+.metric-val {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--av-text);
+}
+.metric-chip.has-alert .metric-val { color: var(--av-warn); }
+
+.cta-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  margin: 0 11px;
+}
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--av-accent) 18%, var(--av-control));
+  color: var(--av-accent);
+  border-color: color-mix(in srgb, var(--av-accent) 40%, var(--av-sep));
+}
+.btn-primary:hover { background: color-mix(in srgb, var(--av-accent) 26%, var(--av-control)); }
+.btn-control {
+  padding: 7px 10px;
+  font-weight: 550;
+  background: var(--av-control);
+  color: var(--av-text);
+  border-color: var(--av-sep);
+}
+.btn-control:hover { background: var(--av-hover); }
+.btn-danger {
+  padding: 7px 10px;
+  font-weight: 600;
+  background: #b13c3c;
+  color: #ffffff;
+}
+
+.banner {
+  margin: 0 11px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  background: var(--av-control);
+  border: 1px solid var(--av-sep);
+  color: var(--av-label);
+}
+.banner.error { border-color: var(--av-danger); color: var(--av-danger); }
+.banner.ok { border-color: var(--av-ok); color: var(--av-ok); }
+
+.stage-card {
+  flex: 1 1 0;
+  min-height: 130px;
+  overflow: hidden;
+  margin: 0 11px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--av-card);
+  border: 1px solid var(--av-border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.byok-card {
+  flex: none;
+  margin: auto 11px 0;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--av-card);
+  border: 1px solid var(--av-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.byok-card .section-hdr h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.byok-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--av-sep);
+  background: var(--av-control);
+  color: var(--av-label);
+  white-space: nowrap;
+}
+.byok-badge.ok {
+  color: var(--av-ok);
+  border-color: color-mix(in srgb, var(--av-ok) 40%, var(--av-sep));
+}
+.byok-badge.warn {
+  color: var(--av-warn);
+  border-color: color-mix(in srgb, var(--av-warn) 45%, var(--av-sep));
+}
+.byok-current-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--av-control);
+  border: 1px solid var(--av-sep);
+  min-width: 0;
+}
+.byok-current-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--av-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.byok-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  background: var(--av-control);
+  border: 1px solid var(--av-sep);
+}
+.byok-alert.warn {
+  border-color: color-mix(in srgb, var(--av-warn) 45%, var(--av-sep));
+  color: var(--av-warn);
+}
+.byok-alert.info {
+  border-color: color-mix(in srgb, var(--av-accent) 40%, var(--av-sep));
+  color: var(--av-label);
+}
+.byok-quick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 185px;
+  overflow-y: auto;
+}
+.byok-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--av-control);
+  border: 1px solid transparent;
+}
+.byok-row:hover { background: var(--av-hover); border-color: var(--av-border); }
+.byok-row.is-active {
+  border-color: color-mix(in srgb, var(--av-ok) 45%, var(--av-border));
+}
+.byok-row-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.byok-row-name {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--av-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.byok-row-mask {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--av-muted);
+  flex: none;
+}
+.byok-pill-ok {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--av-ok) 40%, var(--av-sep));
+  color: var(--av-ok);
+  flex: none;
+  white-space: nowrap;
+}
+.btn-xs {
+  padding: 3px 7px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex: none;
+}
+.slot-dot.accent { background: var(--av-accent); }
+.slot-dot.warn { background: var(--av-warn); }
+.banner.warn { border-color: var(--av-warn); color: var(--av-warn); }
+.dialog-note { margin: 0; font-size: 11px; color: var(--av-muted); line-height: 1.45; }
+.section-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--av-sep);
+}
+.section-hdr h2 { margin: 0; font-size: 11px; font-weight: 600; color: var(--av-label); }
+.hdr-links { display: flex; align-items: center; gap: 8px; }
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  background: transparent;
+  color: var(--av-muted);
+  font-size: 11px;
+}
+.link-btn:hover { color: var(--av-accent); background: var(--av-hover); }
+.link-btn .icon { width: 11px; height: 11px; }
+
+.slot-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+.slot-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--av-control);
+  border: 1px solid transparent;
+}
+.slot-item:hover { background: var(--av-hover); border-color: var(--av-border); }
+.slot-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.slot-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--av-ok);
+  flex: none;
+}
+.slot-dot.offline { background: var(--av-dot); }
+.slot-dot.conflict { background: var(--av-danger); }
+.slot-name {
+  font-weight: 550;
+  font-size: 11.5px;
+  color: var(--av-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.mini-tag {
+  font-size: 10.5px;
+  color: var(--av-muted);
+}
+.mini-tag.accent { color: var(--av-accent); font-weight: 550; }
+.mini-tag.danger { color: var(--av-danger); font-weight: 550; }
+.empty-msg { text-align: center; padding: 18px 8px; color: var(--av-muted); }
+
+dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--av-border);
+  border-radius: 10px;
+  background: var(--av-card);
+  color: var(--av-text);
+  max-width: min(350px, calc(100vw - 20px));
+  width: 100%;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.48); overscroll-behavior: contain; }
+.dialog-box { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.dialog-box h1 { margin: 0; font-size: 13px; color: var(--av-text); }
+.dialog-msg { margin: 0; font-size: 11.5px; color: var(--av-muted); line-height: 1.5; }
+.dialog-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+</style>
+</head>
+<body>
+  <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="ic-vault" viewBox="0 0 16 16"><path d="M2.5 4.2L8 2l5.5 2.2v7.6L8 14l-5.5-2.2z"/><path d="M2.5 4.2L8 6.5l5.5-2.3M8 6.5V14"/></symbol>
+    <symbol id="ic-refresh" viewBox="0 0 16 16"><path d="M12.8 6a5.1 5.1 0 1 0 .1 4M12.8 2.5V6H9.2"/></symbol>
+    <symbol id="ic-ext" viewBox="0 0 16 16"><path d="M6.5 3.5H3.8A1.3 1.3 0 0 0 2.5 4.8v7.4a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3V9.5M9.5 2.5h4v4M7.2 8.8l6.3-6.3"/></symbol>
+    <symbol id="ic-folder" viewBox="0 0 16 16"><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.2 1.3H13a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="ic-key" viewBox="0 0 16 16"><circle cx="5.5" cy="8" r="2.5"/><path d="M8 8h5.5m-2 0v2m-2-2v1.5"/></symbol>
+    <symbol id="ic-restart" viewBox="0 0 16 16"><path d="M12.5 4.8A5.2 5.2 0 1 0 13.2 8M12.5 2v3h-3"/></symbol>
+  </svg>
+
+  <main class="panel-shell">
+    <header class="panel-header">
+      <div class="brand">
+        <svg class="icon brand-icon"><use href="#ic-vault"/></svg>
+        <span class="brand-name">AGY Vault</span>
+        <span id="consoleDot" class="status-dot" title="后台服务状态"></span>
+        <span id="consoleStatusChip" class="version-tag" hidden>运行中</span>
+      </div>
+      <div class="header-actions">
+        <button id="openConvBtn" type="button" class="link-pill" title="直接进入离线对话归属迁移">对话</button>
+        <button id="openMemoryBtn" type="button" class="link-pill" title="直接进入内存与负载分析">内存</button>
+        <button id="refreshBtn" type="button" class="icon-btn" title="刷新概览" aria-label="刷新概览">
+          <svg class="icon"><use href="#ic-refresh"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="metric-strip" aria-label="插件概览">
+      <div class="metric-chip">
+        <span class="metric-lbl">已激活</span>
+        <strong class="metric-val" id="statActive">-</strong>
+      </div>
+      <div class="metric-chip">
+        <span class="metric-lbl">离线变体</span>
+        <strong class="metric-val" id="statOffline">-</strong>
+      </div>
+      <div class="metric-chip">
+        <span class="metric-lbl">多版本</span>
+        <strong class="metric-val" id="statMulti">-</strong>
+      </div>
+      <div class="metric-chip" id="statConflictBox">
+        <span class="metric-lbl">冲突项</span>
+        <strong class="metric-val" id="statConflicts">-</strong>
+      </div>
+    </section>
+
+    <div class="cta-row">
+      <button id="launchOnlyBtn" type="button" class="btn-primary">
+        <svg class="icon"><use href="#ic-ext"/></svg>
+        <span id="launchOnlyLabel">打开网页维护台</span>
+      </button>
+      <button id="launchExitBtn" type="button" class="btn-control" title="先退出 Antigravity 释放文件锁再打开维护台">退出并维护</button>
+    </div>
+
+    <div id="actionBanner" class="banner" hidden></div>
+
+    <section class="stage-card">
+      <div class="section-hdr">
+        <h2>本地插件槽位</h2>
+        <div class="hdr-links">
+          <button id="openVaultDirBtn" type="button" class="link-btn" title="打开 AGY Vault 备份库目录"><svg class="icon"><use href="#ic-folder"/></svg> 备份库</button>
+          <button id="openSidecarDirBtn" type="button" class="link-btn" title="打开 sidecar_data 运行数据目录"><svg class="icon"><use href="#ic-folder"/></svg> sidecar_data</button>
+        </div>
+      </div>
+      <div id="slotList" class="slot-list">
+        <div class="empty-msg">正在扫描本地插件...</div>
+      </div>
+    </section>
+
+    <section class="byok-card" aria-label="额度与 API Key 快捷切换">
+      <div class="section-hdr">
+        <h2>
+          <svg class="icon" aria-hidden="true"><use href="#ic-key"/></svg>
+          <span>额度与 Key</span>
+          <span id="byokEffBadge" class="byok-badge">检测中</span>
+        </h2>
+        <div class="hdr-links">
+          <button id="openByokTabBtn" type="button" class="link-btn" title="在网页维护台中管理多 Key 槽位">管理 <svg class="icon" aria-hidden="true"><use href="#ic-ext"/></svg></button>
+        </div>
+      </div>
+
+      <div id="byokPendingRow" class="byok-alert warn" hidden>
+        <span>凭据已变更，重启后生效</span>
+        <button id="byokRestartNowBtn" type="button" class="btn-primary btn-xs"><svg class="icon" aria-hidden="true"><use href="#ic-restart"/></svg> 立即重启</button>
+      </div>
+
+      <div id="byokUnmanagedRow" class="byok-alert info" hidden>
+        <span id="byokUnmanagedText">检测到未归档 Key</span>
+        <button id="byokCaptureQuickBtn" type="button" class="btn-control btn-xs">一键归档</button>
+      </div>
+
+      <div id="byokQuickList" class="byok-quick-list">
+        <div class="empty-msg">正在加载切换目标...</div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="exitConfirmDialog" closedby="any" aria-labelledby="exitConfirmTitle">
+    <form method="dialog" class="dialog-box">
+      <h1 id="exitConfirmTitle">确认退出 Antigravity 并维护？</h1>
+      <p class="dialog-msg">退出 Antigravity 会立即中止所有运行中的 AI 对话与终端任务。若当前有模型正在工作，建议先选「仅打开维护台」。</p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn-control" autofocus>取消</button>
+        <button type="submit" value="only" class="btn-control">仅打开维护台（不退出）</button>
+        <button type="submit" value="exit" class="btn-danger">确认退出 Antigravity</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="byokConfirmDialog" closedby="any" aria-labelledby="byokConfirmTitle">
+    <form method="dialog" class="dialog-box">
+      <h1 id="byokConfirmTitle">确认切换并重启 Antigravity？</h1>
+      <p id="byokConfirmDesc" class="dialog-msg"></p>
+      <p class="dialog-note">后台执行器将先关闭 Antigravity，安全搬运 Windows 凭据后再自动重新拉起可见窗口（正在运行中的 AI 对话会被中止）。</p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn-control" autofocus>取消</button>
+        <button type="submit" value="cred_only" id="byokConfirmCredOnlyBtn" class="btn-control">仅切换凭据（稍后手动重启）</button>
+        <button type="submit" value="restart" class="btn-primary">确认切换并重启</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+(function(){
+'use strict';
+const __vault_mod_1 = (function() {
+const boot = window.__VAULT_BOOT__ || {};
+const apiFetch =
+  window.__VAULT_FETCH__ ||
+  ((url, opts = {}) => {
+    const headers = new Headers(opts.headers || {});
+    if (boot.token) headers.set('X-Sidecar-Token', boot.token);
+    if (opts.body && typeof opts.body === 'string' && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    return fetch(url, { ...opts, headers });
+  });
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+let byokData = null;
+let byokBusy = false;
+let pendingByokIntent = null;
+let lastRestartShownId = '';
+
+function showBanner(msg, kind = 'ok') {
+  const el = document.getElementById('actionBanner');
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = '';
+    el.className = 'banner';
+    return;
+  }
+  el.hidden = false;
+  el.className = `banner ${kind}`;
+  el.textContent = msg;
+}
+
+function renderLastRestartNotice(lastRestart) {
+  if (!lastRestart || !lastRestart.jobId || lastRestart.jobId === lastRestartShownId) return;
+  if (lastRestart.phase !== 'done' || !lastRestart.completedAt) return;
+  const ageMs = Date.now() - Date.parse(lastRestart.completedAt);
+  if (!Number.isFinite(ageMs) || ageMs > 10 * 60 * 1000) return;
+
+  lastRestartShownId = lastRestart.jobId;
+  if (lastRestart.ok) {
+    if (lastRestart.kind === 'plugin_switch') {
+      const pName = lastRestart.switchedPluginName || lastRestart.slotKey || '插件';
+      const vLbl = lastRestart.switchedVariantLabel || lastRestart.variantId || '';
+      showBanner(`已完成重启并切换「${pName}」→ ${vLbl}。`, 'ok');
+    } else if (lastRestart.kind === 'plugin_park') {
+      const pName = lastRestart.switchedPluginName || lastRestart.dir || '插件';
+      showBanner(`已完成重启并停用「${pName}」。`, 'ok');
+    } else if (lastRestart.mode === 'account') {
+      showBanner('已完成重启并切换为「账户额度」模式。', 'ok');
+    } else if (lastRestart.mode === 'api_key') {
+      const target = lastRestart.switchedLabel
+        ? `${lastRestart.switchedLabel} (${lastRestart.switchedMasked || '•••'})`
+        : '指定 API Key';
+      showBanner(`已完成重启并启用「${target}」。`, 'ok');
+    } else {
+      showBanner('Antigravity 已重启完成。', 'ok');
+    }
+  } else {
+    showBanner(`上次重启切换失败：${lastRestart.error || '未知错误'}`, 'error');
+  }
+}
+
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e, dlg) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const dlg of document.querySelectorAll('dialog[closedby="any"]')) {
+    let downOut = false;
+    dlg.addEventListener('pointerdown', (e) => { downOut = outside(e, dlg); });
+    dlg.addEventListener('pointerup', (e) => { if (downOut && outside(e, dlg)) dlg.close(''); });
+  }
+}
+
+function askExitConfirmation() {
+  const dlg = document.getElementById('exitConfirmDialog');
+  return new Promise((resolvePromise) => {
+    const onClose = () => {
+      const val = dlg.returnValue || 'cancel';
+      dlg.returnValue = '';
+      dlg.removeEventListener('close', onClose);
+      resolvePromise(val);
+    };
+    dlg.addEventListener('close', onClose);
+    if (!dlg.open) dlg.showModal();
+  });
+}
+
+async function loadOverview() {
+  const listEl = document.getElementById('slotList');
+  try {
+    const res = await apiFetch('/api/overview');
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || '加载失败');
+
+    document.getElementById('statActive').textContent = String(data.summary.activePlugins);
+    document.getElementById('statOffline').textContent = String(data.summary.offlineVariantsTotal);
+    document.getElementById('statMulti').textContent = String(data.summary.multiVariantSlots);
+    document.getElementById('statConflicts').textContent = String(data.summary.conflictsTotal);
+    document.getElementById('statConflictBox').classList.toggle('has-alert', data.summary.conflictsTotal > 0);
+
+    const statusChip = document.getElementById('consoleStatusChip');
+    const dot = document.getElementById('consoleDot');
+    const btnOnlyLabel = document.getElementById('launchOnlyLabel');
+    if (statusChip) statusChip.hidden = !data.consoleRunning;
+    if (dot) dot.classList.toggle('live', Boolean(data.consoleRunning));
+    if (btnOnlyLabel) {
+      btnOnlyLabel.textContent = data.consoleRunning ? '聚焦已运行的维护台' : '打开网页维护台';
+    }
+
+    if (!data.slots || data.slots.length === 0) {
+      listEl.innerHTML = '<div class="empty-msg">未发现本地插件或离线变体</div>';
+      return;
+    }
+
+    listEl.innerHTML = data.slots
+      .map((slot) => {
+        const ver = slot.primaryActive?.version ? `v${esc(slot.primaryActive.version)}` : '仅离线';
+        const dotCls = slot.hasConflict ? 'conflict' : slot.primaryActive ? '' : 'offline';
+        const tags = [];
+        if (slot.hasConflict) tags.push('<span class="mini-tag danger">冲突</span>');
+        if (slot.offlineVariantCount > 0) tags.push(`<span class="mini-tag accent">+${slot.offlineVariantCount} 变体</span>`);
+        tags.push(`<span class="mini-tag">${ver}</span>`);
+        const subTitle = slot.primaryActive?.dir ? `目录: ${slot.primaryActive.dir}` : `槽位: ${slot.slotKey}`;
+        return `
+          <div class="slot-item" title="${esc(`${slot.displayName} (${subTitle})`)}">
+            <span class="slot-main">
+              <span class="slot-dot ${dotCls}" aria-hidden="true"></span>
+              <span class="slot-name">${esc(slot.displayName)}</span>
+            </span>
+            <span class="slot-right">${tags.join('')}</span>
+          </div>
+        `;
+      })
+      .join('');
+    renderLastRestartNotice(data.lastRestart);
+  } catch (err) {
+    listEl.innerHTML = `<div class="empty-msg">${esc(err.message)}</div>`;
+  }
+}
+
+function setByokBusy(next) {
+  byokBusy = next;
+  const ids = ['byokRestartNowBtn', 'byokCaptureQuickBtn', 'refreshBtn'];
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = next;
+  }
+  const list = document.getElementById('byokQuickList');
+  if (list) {
+    for (const btn of list.querySelectorAll('button')) btn.disabled = next;
+  }
+}
+
+function openByokConfirm({ mode, slotId = '', title, desc, allowCredOnly = true }) {
+  pendingByokIntent = { mode, slotId };
+  document.getElementById('byokConfirmTitle').textContent = title;
+  document.getElementById('byokConfirmDesc').textContent = desc;
+  document.getElementById('byokConfirmCredOnlyBtn').hidden = !allowCredOnly;
+  const dlg = document.getElementById('byokConfirmDialog');
+  dlg.returnValue = '';
+  if (!dlg.open) dlg.showModal();
+}
+
+function renderByokWidget(payload) {
+  byokData = payload;
+  const state = payload?.state;
+  const badge = document.getElementById('byokEffBadge');
+  const pendRow = document.getElementById('byokPendingRow');
+  const unmRow = document.getElementById('byokUnmanagedRow');
+  const unmText = document.getElementById('byokUnmanagedText');
+  const listEl = document.getElementById('byokQuickList');
+  if (!state || !listEl) return;
+
+  if (!state.supported) {
+    badge.textContent = '不可用';
+    badge.className = 'byok-badge warn';
+    pendRow.hidden = true;
+    unmRow.hidden = true;
+    listEl.innerHTML = `<div class="empty-msg">${esc(state.error || '当前仅支持 Windows 凭据管理器')}</div>`;
+    return;
+  }
+
+  const isAccount = state.activeMode === 'account';
+
+  if (state.pendingRestart) {
+    badge.textContent = '待重启';
+    badge.className = 'byok-badge warn';
+    pendRow.hidden = false;
+  } else {
+    badge.textContent = '已生效';
+    badge.className = 'byok-badge ok';
+    pendRow.hidden = true;
+  }
+
+  if (state.isUnmanagedActive) {
+    const mask = state.activeCredential?.masked || '•••';
+    unmText.textContent = `未归档 Key (${mask})`;
+    unmRow.hidden = false;
+  } else {
+    unmRow.hidden = true;
+  }
+
+  listEl.replaceChildren();
+
+  // Row 1: Account quota
+  const accRow = document.createElement('div');
+  accRow.className = `byok-row${isAccount ? ' is-active' : ''}`;
+  accRow.innerHTML = `
+    <div class="byok-row-main">
+      <span class="slot-dot ${isAccount ? '' : 'offline'}" aria-hidden="true"></span>
+      <span class="byok-row-name" title="Google 订阅账户额度">账户额度（Google 订阅）</span>
+    </div>
+  `;
+  if (isAccount) {
+    const pill = document.createElement('span');
+    pill.className = 'byok-pill-ok';
+    pill.textContent = '当前';
+    accRow.appendChild(pill);
+  } else {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-primary btn-xs';
+    btn.textContent = '切换并重启';
+    btn.disabled = byokBusy;
+    btn.addEventListener('click', () => {
+      const note = state.isUnmanagedActive ? '原未归档 Key 会自动归档保护。' : '已归档槽位将保留。';
+      openByokConfirm({
+        mode: 'account',
+        title: '切回「账户额度」并重启？',
+        desc: `目标模式：Google 订阅账户额度。${note}`,
+        allowCredOnly: true,
+      });
+    });
+    accRow.appendChild(btn);
+  }
+  listEl.appendChild(accRow);
+
+  // Saved API Key slots
+  const slots = state.slots || [];
+  if (slots.length === 0) {
+    const hint = document.createElement('div');
+    hint.className = 'empty-msg';
+    hint.style.padding = '8px 6px';
+    hint.textContent = '暂无 Key 槽位，点右上角「管理」新增';
+    listEl.appendChild(hint);
+  } else {
+    for (const slot of slots) {
+      const row = document.createElement('div');
+      row.className = `byok-row${slot.isActive ? ' is-active' : ''}`;
+      const main = document.createElement('div');
+      main.className = 'byok-row-main';
+      const sDot = document.createElement('span');
+      sDot.className = `slot-dot ${slot.isActive ? 'accent' : 'offline'}`;
+      sDot.setAttribute('aria-hidden', 'true');
+      const nameEl = document.createElement('span');
+      nameEl.className = 'byok-row-name';
+      nameEl.textContent = slot.label;
+      nameEl.title = slot.note ? `${slot.label} · ${slot.note}` : slot.label;
+      main.append(sDot, nameEl);
+      if (slot.masked && !slot.label.includes(slot.masked)) {
+        const maskEl = document.createElement('span');
+        maskEl.className = 'byok-row-mask';
+        maskEl.textContent = slot.masked;
+        main.appendChild(maskEl);
+      }
+      row.appendChild(main);
+
+      if (slot.isActive) {
+        const pill = document.createElement('span');
+        pill.className = 'byok-pill-ok';
+        pill.textContent = '当前';
+        row.appendChild(pill);
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-primary btn-xs';
+        btn.textContent = '切换并重启';
+        btn.disabled = byokBusy;
+        btn.addEventListener('click', () => {
+          openByokConfirm({
+            mode: 'api_key',
+            slotId: slot.slotId,
+            title: `切换为「${slot.label}」(${slot.masked}) 并重启？`,
+            desc: `目标模式：Gemini API Key「${slot.label}」(${slot.masked})。`,
+            allowCredOnly: true,
+          });
+        });
+        row.appendChild(btn);
+      }
+      listEl.appendChild(row);
+    }
+  }
+
+  renderLastRestartNotice(payload.lastRestart);
+}
+
+async function loadByokQuickState(forceFresh = false) {
+  try {
+    const q = forceFresh ? '?fresh=1' : '';
+    const res = await apiFetch(`/api/byok/state${q}`);
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || '读取凭据状态失败');
+    renderByokWidget(data);
+  } catch (err) {
+    const listEl = document.getElementById('byokQuickList');
+    if (listEl) listEl.innerHTML = `<div class="empty-msg">${esc(err.message)}</div>`;
+  }
+}
+
+async function executeByokSwitch(mode, slotId, withRestart) {
+  setByokBusy(true);
+  try {
+    if (withRestart) {
+      showBanner('正在启动独立重启执行器，Antigravity 即将关闭并自动重新打开...', 'warn');
+      const res = await apiFetch('/api/byok/switch-and-restart', {
+        method: 'POST',
+        body: JSON.stringify({ mode, slotId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || '启动重启执行器失败');
+      showBanner('重启任务已接管，请稍候 Antigravity 自动重新启动...', 'ok');
+      return;
+    }
+    const res = await apiFetch('/api/byok/switch', {
+      method: 'POST',
+      body: JSON.stringify({ mode, slotId }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || '切换凭据失败');
+    renderByokWidget({ ...(byokData || {}), state: data.state });
+    const archivedMsg = data.autoArchivedSlot ? `（已自动归档「${data.autoArchivedSlot.label}」）` : '';
+    showBanner(`凭据已切换${archivedMsg}，请重启 Antigravity 生效。`, 'ok');
+  } catch (err) {
+    showBanner(`切换失败：${err.message}`, 'error');
+  } finally {
+    setByokBusy(false);
+  }
+}
+
+async function launchConsole(exitAntigravity, tab = '') {
+  const btnExit = document.getElementById('launchExitBtn');
+  const btnOnly = document.getElementById('launchOnlyBtn');
+  const btnMem = document.getElementById('openMemoryBtn');
+  const btnConv = document.getElementById('openConvBtn');
+  btnExit.disabled = true;
+  btnOnly.disabled = true;
+  if (btnMem) btnMem.disabled = true;
+  if (btnConv) btnConv.disabled = true;
+  showBanner(
+    exitAntigravity
+      ? '正在打开维护台并安全退出 Antigravity...'
+      : tab === 'memory'
+        ? '正在打开内存与负载分析页面...'
+        : tab === 'conversations'
+          ? '正在打开离线对话迁移页面...'
+          : tab === 'byok'
+            ? '正在打开额度与 API Key 管理页面...'
+            : '正在浏览器中打开网页维护台...',
+    'ok',
+  );
+  try {
+    const res = await apiFetch('/api/launch-console', {
+      method: 'POST',
+      body: JSON.stringify({ exitAntigravity, ...(tab ? { tab } : {}) }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || '启动维护台失败');
+    showBanner(
+      exitAntigravity ? '已打开维护台，Antigravity 正在退出...' : '已在浏览器中打开独立维护台',
+      'ok',
+    );
+    loadOverview();
+  } catch (err) {
+    showBanner(err.message, 'error');
+  } finally {
+    btnExit.disabled = false;
+    btnOnly.disabled = false;
+    if (btnMem) btnMem.disabled = false;
+    if (btnConv) btnConv.disabled = false;
+  }
+}
+
+document.getElementById('launchExitBtn').addEventListener('click', async () => {
+  const choice = await askExitConfirmation();
+  if (choice === 'exit') await launchConsole(true);
+  else if (choice === 'only') await launchConsole(false);
+});
+document.getElementById('launchOnlyBtn').addEventListener('click', () => launchConsole(false));
+document.getElementById('openConvBtn')?.addEventListener('click', () => launchConsole(false, 'conversations'));
+document.getElementById('openMemoryBtn')?.addEventListener('click', () => launchConsole(false, 'memory'));
+document.getElementById('openByokTabBtn')?.addEventListener('click', () => launchConsole(false, 'byok'));
+document.getElementById('refreshBtn').addEventListener('click', () => {
+  showBanner('');
+  loadOverview();
+  loadByokQuickState(true);
+});
+
+document.getElementById('byokRestartNowBtn')?.addEventListener('click', () => {
+  openByokConfirm({
+    mode: 'restart_only',
+    title: '立即重启 Antigravity 使新模式生效？',
+    desc: '凭据已更新，立即关闭并重新启动 Antigravity 以应用当前路由模式。',
+    allowCredOnly: false,
+  });
+});
+
+document.getElementById('byokCaptureQuickBtn')?.addEventListener('click', async () => {
+  setByokBusy(true);
+  try {
+    const res = await apiFetch('/api/byok/capture', { method: 'POST', body: '{}' });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || '归档失败');
+    renderByokWidget({ ...(byokData || {}), state: data.state });
+    showBanner('已将当前激活 Key 安全归档为命名槽位。', 'ok');
+  } catch (err) {
+    showBanner(`归档失败：${err.message}`, 'error');
+  } finally {
+    setByokBusy(false);
+  }
+});
+
+document.getElementById('byokConfirmDialog')?.addEventListener('close', () => {
+  const dlg = document.getElementById('byokConfirmDialog');
+  const action = dlg.returnValue;
+  dlg.returnValue = '';
+  const intent = pendingByokIntent;
+  pendingByokIntent = null;
+  if (!intent || !action || action === 'cancel') return;
+  if (action === 'restart') void executeByokSwitch(intent.mode, intent.slotId, true);
+  else if (action === 'cred_only') void executeByokSwitch(intent.mode, intent.slotId, false);
+});
+
+async function openDirTarget(target) {
+  try {
+    await apiFetch('/api/open-dir', { method: 'POST', body: JSON.stringify({ target }) });
+  } catch (err) {
+    showBanner(err.message, 'error');
+  }
+}
+document.getElementById('openVaultDirBtn')?.addEventListener('click', () => openDirTarget('vault'));
+document.getElementById('openSidecarDirBtn')?.addEventListener('click', () => openDirTarget('sidecar_data'));
+
+loadOverview();
+loadByokQuickState(true);
+
+return {  };
+})();
+})();
+</script>
+</body>
+</html>

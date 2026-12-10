@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('color-scheme') || 'light dark';
+    } catch (_) {}
+  </script>
+  <title>AGY Vault · 插件维护台</title>
+  <!-- VAULT_INLINE_STYLE -->
+</head>
+<body>
+  <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="ic-vault" viewBox="0 0 16 16"><path d="M2.5 4.2L8 2l5.5 2.2v7.6L8 14l-5.5-2.2z"/><path d="M2.5 4.2L8 6.5l5.5-2.3M8 6.5V14"/></symbol>
+    <symbol id="ic-refresh" viewBox="0 0 16 16"><path d="M12.8 6a5.1 5.1 0 1 0 .1 4M12.8 2.5V6H9.2"/></symbol>
+    <symbol id="ic-folder" viewBox="0 0 16 16"><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.2 1.3H13a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="ic-key" viewBox="0 0 16 16"><circle cx="5.5" cy="8" r="2.5"/><path d="M8 8h5.5m-2 0v2m-2-2v1.5"/></symbol>
+    <symbol id="ic-plus" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6"/></symbol>
+    <symbol id="ic-restart" viewBox="0 0 16 16"><path d="M12.5 4.8A5.2 5.2 0 1 0 13.2 8M12.5 2v3h-3"/></symbol>
+    <symbol id="ic-eye" viewBox="0 0 16 16"><path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.7"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <svg class="icon brand-icon" aria-hidden="true"><use href="#ic-vault"/></svg>
+        <h1>AGY Vault</h1>
+        <span class="version-tag" id="vaultPathBanner">v1.2.0</span>
+      </div>
+
+      <div class="host-controls">
+        <div id="hostStatusPill" class="host-pill">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="hostStatusText">检测中...</span>
+        </div>
+        <button id="cancelExitBtn" type="button" class="btn-warn btn-sm" hidden>取消退出</button>
+        <button id="hostToggleBtn" type="button" class="btn-control btn-sm">退出客户端</button>
+        <button id="refreshAllBtn" type="button" class="icon-btn" title="刷新全量状态" aria-label="刷新全量状态">
+          <svg class="icon"><use href="#ic-refresh"/></svg>
+        </button>
+        <select id="themeSelect" class="theme-select" aria-label="主题模式">
+          <option value="system">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+        <button id="shutdownServerBtn" type="button" class="btn-ghost btn-sm" title="立即关闭独立维护台后台进程">退出服务</button>
+      </div>
+    </div>
+
+    <nav class="tab-bar" role="tablist" aria-label="主功能导航">
+      <button type="button" id="tabBtnSlots" class="tab-btn active" role="tab" aria-selected="true" data-tab="slots">插件槽位 <span id="tabCountSlots" class="tab-badge">0</span></button>
+      <button type="button" id="tabBtnImport" class="tab-btn" role="tab" aria-selected="false" data-tab="import">导入与备份</button>
+      <button type="button" id="tabBtnProfiles" class="tab-btn" role="tab" aria-selected="false" data-tab="profiles">场景预设 <span id="tabCountProfiles" class="tab-badge">0</span></button>
+      <button type="button" id="tabBtnMemory" class="tab-btn" role="tab" aria-selected="false" data-tab="memory">内存分析 <span id="tabCountOrphans" class="tab-badge danger" hidden>0</span></button>
+      <button type="button" id="tabBtnConversations" class="tab-btn" role="tab" aria-selected="false" data-tab="conversations">对话迁移 <span id="tabCountConvOutside" class="tab-badge" hidden>0</span></button>
+      <button type="button" id="tabBtnByok" class="tab-btn" role="tab" aria-selected="false" data-tab="byok">额度与 Key <span id="tabBadgeByok" class="tab-badge warn" hidden>待重启</span></button>
+      <button type="button" id="tabBtnDoctor" class="tab-btn" role="tab" aria-selected="false" data-tab="doctor">诊断与设置 <span id="tabCountConflicts" class="tab-badge">0</span></button>
+    </nav>
+  </header>
+
+  <main class="workspace">
+    <div id="shutdownNotice" class="inline-alert" hidden>
+      <span>AGY Vault 后台服务已停止，可关闭此标签页；如需再次使用请从侧边栏或桌面快捷方式启动。</span>
+    </div>
+
+    <!-- Tab 1: Slots & Same-Name Switching -->
+    <section id="tab-slots" class="tab-panel active" role="tabpanel" aria-labelledby="tabBtnSlots">
+      <div class="toolbar">
+        <input id="slotSearch" type="search" class="search-input" placeholder="搜索插件名称、目录、Skill 或 MCP 服务..." aria-label="搜索插件">
+        <div class="filter-pills" role="group" aria-label="筛选条件">
+          <button type="button" class="filter-pill active" data-filter="all">全部</button>
+          <button type="button" class="filter-pill" data-filter="multi">多版本</button>
+          <button type="button" class="filter-pill" data-filter="active">已激活</button>
+          <button type="button" class="filter-pill" data-filter="offline">仅离线</button>
+          <button type="button" class="filter-pill" data-filter="conflict">有冲突</button>
+        </div>
+        <button id="quickSnapshotAllBtn" type="button" class="btn-control btn-sm">全部快照</button>
+      </div>
+      <div id="slotsContainer" class="slots-grid"></div>
+    </section>
+
+    <!-- Tab 2: Offline Import & Full Backup -->
+    <section id="tab-import" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnImport" hidden>
+      <div class="cards-two">
+        <section class="panel-card">
+          <div class="panel-head">
+            <h2>导入插件 / 添加同名变体</h2>
+            <p class="card-desc">支持本地文件夹及 <code>.tar.gz</code> / <code>.tgz</code> / <code>.zip</code> 离线包，同名插件自动归入同一槽位。</p>
+          </div>
+
+          <div class="form-grid">
+            <label>
+              <span>变体标签（可选）</span>
+              <input id="importLabelInput" type="text" placeholder="例如：原版 / 本地修改版 / v2.1">
+            </label>
+            <label class="checkbox-row">
+              <input id="importActivateCheck" type="checkbox">
+              <span>导入后立即硬切换为激活版本（原版本自动备份）</span>
+            </label>
+          </div>
+
+          <div id="archiveDropzone" class="dropzone" tabindex="0">
+            <p class="drop-title">拖拽插件压缩包到此处</p>
+            <p class="drop-sub">支持 .tar.gz / .tgz / .zip</p>
+            <input id="archiveFileInput" type="file" accept=".tar.gz,.tgz,.zip,.gz" hidden>
+            <button id="pickArchiveBtn" type="button" class="btn-primary btn-sm">选择文件导入</button>
+          </div>
+
+          <div class="sub-label">从本地文件夹导入</div>
+          <div class="input-row">
+            <input id="folderPathInput" type="text" placeholder="插件目录路径（含 plugin.json）">
+            <button id="browsePluginFolderBtn" type="button" class="btn-control btn-sm">浏览</button>
+            <button id="importFolderBtn" type="button" class="btn-primary btn-sm">导入</button>
+          </div>
+        </section>
+
+        <section class="panel-card">
+          <div class="panel-head">
+            <h2>全量离线备份与恢复</h2>
+            <p class="card-desc">一键快照全部激活插件，或导出带 SHA-256 校验的全量 <code>.tar.gz</code> 备份包。</p>
+          </div>
+
+          <div class="input-row">
+            <button id="batchSnapshotBtn" type="button" class="btn-control btn-sm">快照全部激活插件</button>
+            <button id="batchArchiveBtn" type="button" class="btn-primary btn-sm">导出全量备份包 (.tar.gz)</button>
+            <button id="openArchivesDirBtn" type="button" class="btn-ghost btn-sm"><svg class="icon"><use href="#ic-folder"/></svg> archives/</button>
+          </div>
+
+          <div class="sub-label">从全量备份包恢复</div>
+          <div class="form-grid">
+            <label class="checkbox-row">
+              <input id="restoreActivateCheck" type="checkbox">
+              <span>恢复后自动硬切换覆盖激活目录</span>
+            </label>
+            <div class="input-row">
+              <input id="restoreBundleInput" type="file" accept=".tar.gz,.tgz,.gz" hidden>
+              <button id="pickRestoreBundleBtn" type="button" class="btn-control btn-sm">选择全量备份包恢复...</button>
+            </div>
+          </div>
+
+          <div class="sub-label">AGY Market 停用插件</div>
+          <div id="agyMarketParkedList" class="mini-list"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Tab 3: Profiles -->
+    <section id="tab-profiles" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnProfiles" hidden>
+      <section class="panel-card">
+        <div class="card-head-row">
+          <div>
+            <h2>插件组合预设</h2>
+            <p class="card-desc">保存当前激活插件与同名变体配置，一键切换工作模式。</p>
+          </div>
+          <button id="openSaveProfileBtn" type="button" class="btn-primary btn-sm">保存当前为预设</button>
+        </div>
+        <div id="profilesList" class="profiles-grid"></div>
+      </section>
+    </section>
+
+    <!-- Tab 4: Conflict Doctor & Settings -->
+    <section id="tab-doctor" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnDoctor" hidden>
+      <div class="cards-two">
+        <section class="panel-card">
+          <div class="card-head-row">
+            <div>
+              <h2>冲突诊断</h2>
+              <p class="card-desc">扫描同名冲突、Windows 符号链接、MCP 键碰撞、Skill 覆盖与宿主增强叠加。</p>
+            </div>
+            <button id="sweepRetiredBtn" type="button" class="btn-control btn-sm">清理退避残留</button>
+          </div>
+          <div id="journalAlert" class="inline-alert" hidden></div>
+          <div id="conflictsList" class="conflicts-list"></div>
+        </section>
+
+        <section class="panel-card">
+          <div class="panel-head">
+            <h2>目录与系统设置</h2>
+            <p class="card-desc" id="settingsPathsSummary">管理备份路径、客户端启动参数与快捷打开本地目录。</p>
+          </div>
+
+          <div class="sub-label">快速打开本地目录</div>
+          <div class="folder-bar">
+            <button id="openPluginsDirBtn" type="button" class="btn-control btn-sm"><svg class="icon"><use href="#ic-folder"/></svg> plugins/ 插件目录</button>
+            <button id="openVaultDirBtn" type="button" class="btn-control btn-sm"><svg class="icon"><use href="#ic-folder"/></svg> plugins_backup/ 备份库</button>
+            <button id="openSidecarDataSettingBtn" type="button" class="btn-control btn-sm"><svg class="icon"><use href="#ic-folder"/></svg> sidecar_data 目录</button>
+            <button id="openControlDirBtn" type="button" class="btn-control btn-sm"><svg class="icon"><use href="#ic-folder"/></svg> plugin_data/ 运行目录</button>
+          </div>
+
+          <div class="form-grid" style="margin-top:12px;">
+            <label>
+              <span>离线备份库目录 (Vault)</span>
+              <div class="input-row">
+                <input id="settingVaultDir" type="text">
+                <button id="browseVaultDirBtn" type="button" class="btn-control btn-sm">更改...</button>
+              </div>
+            </label>
+            <label>
+              <span>Antigravity.exe 路径（留空自动探测）</span>
+              <input id="settingExePath" type="text" placeholder="自动探测">
+            </label>
+            <label>
+              <span>启动参数（CDP 调试端口兼容）</span>
+              <input id="settingLaunchArgs" type="text" placeholder="留空表示不带额外参数启动">
+            </label>
+            <label class="checkbox-row">
+              <input id="settingKeepDirName" type="checkbox">
+              <span>切换同名插件时沿用原激活目录名</span>
+            </label>
+            <label class="checkbox-row">
+              <input id="settingExcludeSelf" type="checkbox">
+              <span>全量备份时排除 AGY Vault 自身</span>
+            </label>
+            <div class="input-row" style="margin-top:4px;">
+              <button id="saveSettingsBtn" type="button" class="btn-primary btn-sm">保存设置</button>
+              <button id="createShortcutBtn" type="button" class="btn-ghost btn-sm">创建桌面快捷方式</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Tab 5: Memory & Load Profiler -->
+    <section id="tab-memory" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnMemory" hidden>
+      <div class="mem-top-bar">
+        <span id="memMetaBanner" class="card-desc">切换至此页时按需执行只读采样，不影响后台轮询。</span>
+        <div class="input-row">
+          <button id="memRefreshBtn" type="button" class="btn-primary btn-sm" data-mem-refresh>重新采样</button>
+          <button id="memPinBaselineBtn" type="button" class="btn-control btn-sm">锁定对比基线</button>
+          <button id="memClearBaselineBtn" type="button" class="btn-ghost btn-sm" hidden>清除基线</button>
+        </div>
+      </div>
+
+      <div id="memOfflineBanner" class="inline-alert" hidden></div>
+      <div id="memKpiGrid" class="mem-kpi-grid"></div>
+      <div id="memAdvisoryList" class="advisory-stack"></div>
+
+      <section id="memOrphanCard" class="panel-card mem-section" hidden>
+        <div class="card-head-row">
+          <div>
+            <h2>僵尸 / 孤儿进程清理</h2>
+            <p class="card-desc">仅包含原父进程已退出的残留 Sidecar / CLI，结束不会影响当前运行中的主窗口。</p>
+          </div>
+          <button id="memKillAllOrphansBtn" type="button" class="btn-danger btn-sm">全部结束</button>
+        </div>
+        <div id="memOrphansList" class="conflicts-list"></div>
+      </section>
+
+      <section class="panel-card mem-section">
+        <div class="card-head-row">
+          <div>
+            <h2>宿主进程树占比</h2>
+            <p class="card-desc">主指标采用 Private 私有内存（已自动排除 AGY Vault 自身进程）。</p>
+          </div>
+        </div>
+        <div id="memBreakdownBar" class="mem-bar-track" aria-label="进程类别内存占比"></div>
+        <div id="memBreakdownLegend" class="mem-legend"></div>
+
+        <details id="memRawProcsDetails" class="mem-details-box">
+          <summary>展开 7 类进程汇总与原始明细 (<span id="memRawProcCount">0</span>)</summary>
+          <div class="mem-details-body">
+            <div id="memCategoryRows" class="mem-cat-grid"></div>
+            <div tabindex="0" role="region" aria-label="Antigravity 原始进程列表" class="table-wrapper mem-raw-wrap">
+              <table class="mem-raw-table">
+                <thead>
+                  <tr>
+                    <th scope="col">PID</th>
+                    <th scope="col">进程与归属</th>
+                    <th scope="col">分类</th>
+                    <th scope="col">Private</th>
+                    <th scope="col">Working Set</th>
+                    <th scope="col">CPU</th>
+                    <th scope="col">端口</th>
+                  </tr>
+                </thead>
+                <tbody id="memRawProcTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel-card mem-section">
+        <div class="card-head-row">
+          <div>
+            <h2>插件实时内存与静态负载排行</h2>
+            <p class="card-desc">点击列头可排序，默认隐藏零进程占用的原生已禁用插件；展开行内明细可查看进程归属来源。</p>
+          </div>
+          <div class="input-row">
+            <label id="memShowDisabledWrap" class="checkbox-row card-desc" hidden>
+              <input id="memShowDisabledChk" type="checkbox">
+              <span id="memShowDisabledLabel">显示原生已禁用插件 (0)</span>
+            </label>
+            <button id="memTableRefreshBtn" type="button" class="btn-primary btn-sm" data-mem-refresh><svg class="icon"><use href="#ic-refresh"/></svg> 重新采样</button>
+          </div>
+        </div>
+        <div id="memSortStatus" role="status" class="visually-hidden"></div>
+        <div tabindex="0" role="region" aria-labelledby="memPluginTableCaption" class="table-wrapper">
+          <table id="memPluginTable" class="mem-table">
+            <caption id="memPluginTableCaption" class="visually-hidden">插件实时内存与静态负载排行</caption>
+            <thead>
+              <tr>
+                <th scope="col" data-type="text"><button type="button" commandfor="memPluginTable" command="--sort" aria-description="Sortable">插件<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th scope="col" data-type="number"><button type="button" commandfor="memPluginTable" command="--sort" aria-description="Sortable">进程<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th scope="col" data-type="number" aria-sort="descending"><button type="button" commandfor="memPluginTable" command="--sort" aria-description="Sortable">Private<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th scope="col" data-type="number"><button type="button" commandfor="memPluginTable" command="--sort" aria-description="Sortable">Working Set<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th scope="col" data-type="number"><button type="button" commandfor="memPluginTable" command="--sort" aria-description="Sortable">CPU<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th scope="col" data-type="number"><button type="button" commandfor="memPluginTable" command="--sort" aria-description="Sortable">静态 Token<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th scope="col" data-type="number"><button type="button" commandfor="memPluginTable" command="--sort" aria-description="Sortable">sidecar_data<span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th scope="col">操作</th>
+              </tr>
+            </thead>
+            <tbody id="memPluginTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="memSidecarDataCard" class="panel-card mem-section">
+        <div class="card-head-row">
+          <div>
+            <h2>sidecar_data 卸载残留清理</h2>
+            <p class="card-desc">活跃插件及 AGY Vault 离线备份关联数据已受保护，仅展示可安全清理的卸载遗留目录。</p>
+          </div>
+          <div class="input-row">
+            <button id="memOpenSidecarDataBtn" type="button" class="btn-control btn-sm"><svg class="icon"><use href="#ic-folder"/></svg> 打开 sidecar_data</button>
+            <button id="memCleanSidecarBtn" type="button" class="btn-warn btn-sm" disabled>清理选中</button>
+          </div>
+        </div>
+        <div id="memSidecarCleanableList" class="conflicts-list"></div>
+        <details id="memSidecarProtectedDetails" class="mem-details-box" style="margin-top:10px;" hidden>
+          <summary>查看活跃与受保护目录 (<span id="memSidecarProtectedCount">0</span>)</summary>
+          <div class="mem-details-body">
+            <div id="memSidecarProtectedList" class="conflicts-list"></div>
+          </div>
+        </details>
+      </section>
+    </section>
+
+    <!-- Tab 6: Offline Conversation-to-Project Migration -->
+    <section id="tab-conversations" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnConversations" hidden>
+      <div class="mem-top-bar">
+        <span id="convMetaBanner" class="card-desc">切换至此页时按需读取本地对话与项目配置；写入前自动创建 Gzip 校验快照。</span>
+        <div class="input-row">
+          <button id="convRefreshBtn" type="button" class="btn-primary btn-sm">刷新列表</button>
+        </div>
+      </div>
+
+      <div id="convUnavailableBanner" class="inline-alert" hidden></div>
+      <div id="convHostNotice" class="inline-alert" hidden></div>
+
+      <div class="conv-grid">
+        <section class="panel-card">
+          <div class="card-head-row">
+            <div>
+              <h2>本地对话列表</h2>
+              <p id="convListSummary" class="card-desc">支持按无项目、全部或待同步工作区筛选，勾选后在右侧配置迁移策略。</p>
+            </div>
+            <div class="input-row">
+              <button id="convSelectVisibleBtn" type="button" class="btn-control btn-sm">全选当前</button>
+              <button id="convClearSelBtn" type="button" class="btn-ghost btn-sm">清空选择</button>
+            </div>
+          </div>
+
+          <div class="conv-toolbar">
+            <input id="convSearchInput" type="search" class="search-input" placeholder="搜索对话标题、ID、项目或工作区路径..." aria-label="搜索对话">
+            <div class="filter-pills" role="group" aria-label="对话状态筛选">
+              <button type="button" class="filter-pill active" data-conv-scope="outside">无项目</button>
+              <button type="button" class="filter-pill" data-conv-scope="all">全部</button>
+              <button type="button" class="filter-pill" data-conv-scope="sync">待同步目录</button>
+            </div>
+            <select id="convProjectFilter" class="conv-proj-select" aria-label="按当前项目筛选">
+              <option value="">全部项目</option>
+            </select>
+          </div>
+
+          <div tabindex="0" role="region" aria-labelledby="convTableCaption" class="table-wrapper conv-table-wrap">
+            <table class="conv-table">
+              <caption id="convTableCaption" class="visually-hidden">本地 Antigravity 对话列表</caption>
+              <colgroup>
+                <col class="col-check">
+                <col class="col-title">
+                <col class="col-proj">
+                <col class="col-steps">
+                <col class="col-time">
+                <col class="col-act">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col" class="col-check"><input id="convSelectAllChk" type="checkbox" aria-label="全选或取消全选当前可见对话"></th>
+                  <th scope="col">对话标题 / ID</th>
+                  <th scope="col">当前项目</th>
+                  <th scope="col">步数</th>
+                  <th scope="col">最后更新</th>
+                  <th scope="col" class="col-act">操作</th>
+                </tr>
+              </thead>
+              <tbody id="convTableBody">
+                <tr><td colspan="6" class="conv-empty-cell">切换至此页后自动加载对话列表...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <aside class="panel-card conv-target-card">
+          <div class="card-head-row">
+            <div>
+              <h2>迁移目标与策略</h2>
+              <p class="card-desc">选择目标项目与工作区策略，关联子代理对话（含无摘要子库 .db）将自动联动迁移。</p>
+            </div>
+            <span id="convSelectedBadge" class="badge accent">已选 0 条</span>
+          </div>
+
+          <div class="form-grid" style="margin-top:0;">
+            <label>
+              <span>目标项目</span>
+              <select id="convTargetProjectSelect"></select>
+            </label>
+            <label>
+              <span>工作区处理策略</span>
+              <select id="convWorkspaceModeSelect">
+                <option value="project-default">使用目标项目默认 / 下方列表目录</option>
+                <option value="keep-existing">保留各对话原有工作区（仅改项目归属）</option>
+                <option value="merge-existing-first">保留原目录优先 + 追加目标项目目录</option>
+                <option value="custom">仅使用下方自定义目录列表</option>
+              </select>
+            </label>
+            <label>
+              <span>工作区目录 / URI（每行一个）</span>
+              <textarea id="convWorkspaceUrisInput" class="conv-textarea" rows="3" placeholder="例如：C:\Projects\my-app 或 file:///C:/Projects/my-app"></textarea>
+            </label>
+            <div class="input-row">
+              <button id="convPickFolderBtn" type="button" class="btn-control btn-sm"><svg class="icon"><use href="#ic-folder"/></svg> 添加文件夹</button>
+              <button id="convResetWsBtn" type="button" class="btn-ghost btn-sm">填入项目默认</button>
+            </div>
+            <div class="conv-action-row">
+              <button id="convDryRunBtn" type="button" class="btn-control btn-sm">Dry-Run 预览</button>
+              <button id="convExecuteBtn" type="button" class="btn-primary btn-sm">执行离线迁移</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <section class="panel-card mem-section">
+        <div class="card-head-row">
+          <div>
+            <h2>迁移快照与回滚 <span id="convBackupCountBadge" class="badge">0</span></h2>
+            <p class="card-desc">写入前自动 Gzip 压缩备份受影响的 SQLite 与 Protobuf 文件（默认保留最近 10 份，SHA-256 校验）。</p>
+          </div>
+          <button id="convOpenBackupsCardBtn" type="button" class="btn-control btn-sm"><svg class="icon"><use href="#ic-folder"/></svg> 打开快照目录</button>
+        </div>
+        <div id="convBackupsContainer"></div>
+      </section>
+    </section>
+
+    <!-- Tab 6: BYOK Gemini API Key & Account Quota Switcher -->
+    <section id="tab-byok" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnByok" hidden>
+      <div class="mem-top-bar">
+        <div class="mem-top-meta">
+          <span id="byokMetaBanner" class="card-desc">正在读取凭据状态...</span>
+        </div>
+        <div class="input-row">
+          <button id="byokAddSlotBtn" type="button" class="btn-primary btn-sm"><svg class="icon" aria-hidden="true"><use href="#ic-plus"/></svg> 新增 API Key</button>
+          <button id="byokRefreshBtn" type="button" class="btn-control btn-sm">刷新</button>
+        </div>
+      </div>
+
+      <div id="byokUnavailableBanner" class="inline-alert" hidden></div>
+      <div id="byokPendingBanner" class="inline-alert" hidden>
+        <span id="byokPendingText">凭据已变更，重启 Antigravity 后生效。</span>
+        <button id="byokRestartNowBtn" type="button" class="btn-primary btn-sm"><svg class="icon" aria-hidden="true"><use href="#ic-restart"/></svg> 立即重启</button>
+      </div>
+      <div id="byokUnmanagedBanner" class="inline-alert" hidden>
+        <span id="byokUnmanagedText">检测到未归档 API Key。</span>
+        <button id="byokCaptureActiveBtn" type="button" class="btn-control btn-sm">归档为槽位</button>
+      </div>
+
+      <div class="byok-grid">
+        <section class="panel-card">
+          <div class="card-head-row">
+            <h2>额度路由</h2>
+            <span id="byokEffectiveBadge" class="badge">检测中</span>
+          </div>
+
+          <div id="byokAccountRow" class="byok-slot-row">
+            <div class="byok-slot-left">
+              <span id="byokAccountDot" class="byok-dot offline" aria-hidden="true"></span>
+              <div class="byok-slot-meta">
+                <div class="byok-slot-head">
+                  <strong>账户额度（Google 订阅）</strong>
+                  <span id="byokAccountActiveBadge" class="badge ok" hidden>当前</span>
+                </div>
+              </div>
+            </div>
+            <div id="byokAccountActions" class="input-row">
+              <button id="byokSwitchAccountRestartBtn" type="button" class="btn-primary btn-sm">切换并重启</button>
+              <button id="byokSwitchAccountOnlyBtn" type="button" class="btn-ghost btn-sm">仅切凭据</button>
+            </div>
+          </div>
+
+          <div class="byok-sub-hdr">
+            <span>Gemini API Key 槽位</span>
+            <span id="byokSlotCountBadge" class="badge">0</span>
+          </div>
+          <div id="byokSlotsList" class="byok-slots-list">
+            <div class="mini-item"><span>正在读取槽位...</span></div>
+          </div>
+        </section>
+
+        <aside class="panel-card byok-side-card">
+          <div class="card-head-row">
+            <h2>状态与凭据</h2>
+          </div>
+
+          <div class="byok-kv-stack">
+            <div class="conv-inspect-kv">
+              <div class="k">最近一次重启任务</div>
+              <div class="v" id="byokLastRestartText">暂无记录</div>
+            </div>
+
+            <details class="mem-details-box">
+              <summary>凭据存储位置与安全边界</summary>
+              <div class="mem-details-body byok-kv-stack">
+                <div class="conv-inspect-kv">
+                  <div class="k">激活凭据（Windows 凭据管理器）</div>
+                  <div class="v"><code>antigravity.byok:gemini_api_key</code></div>
+                </div>
+                <div class="conv-inspect-kv">
+                  <div class="k">存档槽位前缀（不触碰 OAuth）</div>
+                  <div class="v"><code>agy-vault.byok.slot:*</code></div>
+                </div>
+                <div class="conv-inspect-kv">
+                  <div class="k">标签备注元数据（无明文密钥）</div>
+                  <div class="v" id="byokMetaPathText">-</div>
+                </div>
+              </div>
+            </details>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- Native Modal Dialogs (closedby="any") -->
+  <dialog id="confirmDialog" closedby="any" aria-labelledby="confirmTitle">
+    <form method="dialog" class="dialog-box">
+      <h1 id="confirmTitle">确认操作</h1>
+      <p id="confirmMessage" class="dialog-msg"></p>
+      <div id="confirmExtra" class="dialog-extra"></div>
+      <div class="dialog-actions">
+        <button id="confirmCancelBtn" type="submit" value="cancel" class="btn-control" autofocus>取消</button>
+        <button id="confirmExtraBtn" type="submit" value="extra" class="btn-control" hidden>扩展操作</button>
+        <button id="confirmAltBtn" type="submit" value="alt" class="btn-warn" hidden>备用操作</button>
+        <button id="confirmOkBtn" type="submit" value="confirm" class="btn-primary">确认</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="detailDialog" closedby="any" aria-labelledby="detailTitle">
+    <div class="dialog-box dialog-wide">
+      <div class="dialog-head">
+        <h1 id="detailTitle">槽位详情与变体管理</h1>
+        <button id="detailCloseBtn" type="button" class="btn-ghost btn-sm" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div id="detailBody" class="detail-body"></div>
+    </div>
+  </dialog>
+
+  <dialog id="diffDialog" closedby="any" aria-labelledby="diffTitle">
+    <div class="dialog-box dialog-wide">
+      <div class="dialog-head">
+        <h1 id="diffTitle">同名变体差异对比</h1>
+        <button id="diffCloseBtn" type="button" class="btn-ghost btn-sm" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div id="diffControls" class="diff-controls"></div>
+      <div id="diffResult" class="diff-result"></div>
+    </div>
+  </dialog>
+
+  <dialog id="editVariantDialog" closedby="any" aria-labelledby="editVariantTitle">
+    <form method="dialog" class="dialog-box">
+      <h1 id="editVariantTitle">编辑离线变体信息</h1>
+      <div class="form-grid">
+        <label>
+          <span>变体标签</span>
+          <input id="editVariantLabel" type="text" required placeholder="例如：原版 / 修改版 / v2.1" autofocus>
+        </label>
+        <label>
+          <span>备注说明（可选）</span>
+          <input id="editVariantNote" type="text" placeholder="记录改动内容或适用分支">
+        </label>
+        <label>
+          <span>默认激活目录名（可选）</span>
+          <input id="editVariantDir" type="text" placeholder="例如：my-plugin">
+        </label>
+      </div>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn-control">取消</button>
+        <button type="submit" value="save" class="btn-primary">保存修改</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="profileDialog" closedby="any" aria-labelledby="profileDialogTitle">
+    <form method="dialog" class="dialog-box">
+      <h1 id="profileDialogTitle">保存当前激活组合为预设</h1>
+      <div class="form-grid">
+        <label>
+          <span>预设名称</span>
+          <input id="profileNameInput" type="text" required placeholder="例如：日常开发精简版" autofocus>
+        </label>
+        <label>
+          <span>备注说明（可选）</span>
+          <input id="profileDescInput" type="text" placeholder="记录适用场景或包含的关键变体">
+        </label>
+      </div>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn-control">取消</button>
+        <button type="submit" value="save" class="btn-primary">保存预设</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="convPlanDialog" closedby="any" aria-labelledby="convPlanTitle">
+    <div class="dialog-box dialog-wide">
+      <div class="dialog-head">
+        <h1 id="convPlanTitle">Dry-Run 迁移差异预览</h1>
+        <button id="convPlanCloseBtn" type="button" class="btn-ghost btn-sm" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div id="convPlanBody" class="detail-body"></div>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" value="cancel" class="btn-control" autofocus>取消</button>
+        <button id="convPlanConfirmBtn" type="submit" value="confirm" class="btn-primary">确认执行离线迁移</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="convInspectDialog" closedby="any" aria-labelledby="convInspectTitle">
+    <div class="dialog-box dialog-wide">
+      <div class="dialog-head">
+        <h1 id="convInspectTitle">对话底层结构检视（SQLite + Protobuf）</h1>
+        <div class="input-row">
+          <button id="convInspectCopyBtn" type="button" class="btn-control btn-sm">复制 JSON</button>
+          <button id="convInspectCloseBtn" type="button" class="btn-ghost btn-sm" aria-label="关闭弹窗">✕</button>
+        </div>
+      </div>
+      <div id="convInspectBody" class="detail-body"></div>
+    </div>
+  </dialog>
+
+  <dialog id="byokAddSlotDialog" closedby="any" aria-labelledby="byokAddSlotTitle">
+    <form id="byokAddSlotForm" method="post" action="/api/byok/slots/add" class="dialog-box" aria-labelledby="byokAddSlotTitle" novalidate>
+      <div class="dialog-head">
+        <h1 id="byokAddSlotTitle">新增 Gemini API Key 槽位</h1>
+        <button id="byokAddSlotCloseBtn" type="button" class="btn-ghost btn-sm" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="form-grid" style="margin-top:0;">
+        <div class="byok-field">
+          <label for="byokSlotLabelInput">槽位名称 <span aria-hidden="true">*</span></label>
+          <input id="byokSlotLabelInput" name="label" type="text" maxlength="60" required aria-invalid="false" data-error="byokAddSlotError" placeholder="例如：个人付费 Key / 项目 A 测试 Key" autocomplete="off" enterkeyhint="next">
+        </div>
+        <div class="byok-field">
+          <label for="byokSlotKeyInput">Gemini API Key <span aria-hidden="true">*</span></label>
+          <div class="byok-secret-row">
+            <input id="byokSlotKeyInput" name="apiKey" type="password" minlength="10" maxlength="512" required aria-invalid="false" data-error="byokAddSlotError" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" aria-describedby="byokSlotKeyHelp">
+            <button id="byokToggleKeyVisBtn" type="button" class="icon-btn" aria-pressed="false" aria-label="显示 API Key" title="显示/隐藏 API Key">
+              <svg class="icon" aria-hidden="true"><use href="#ic-eye"/></svg>
+            </button>
+          </div>
+          <span id="byokSlotKeyHelp" class="variant-sub">仅写入 Windows 凭据管理器（agy-vault.byok.slot:*），不落明文文件。</span>
+        </div>
+        <div class="byok-field">
+          <label for="byokSlotNoteInput">备注说明（可选）</label>
+          <input id="byokSlotNoteInput" name="note" type="text" maxlength="60" placeholder="例如：绑定计费账号 / 免费额度" autocomplete="off" enterkeyhint="done">
+        </div>
+        <label class="checkbox-row">
+          <input id="byokSlotActivateCheck" name="activateAndRestart" type="checkbox">
+          <span>保存后立即切换为此 Key 并重启 Antigravity</span>
+        </label>
+        <p id="byokAddSlotError" class="byok-field-error" role="alert" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button id="byokAddSlotCancelBtn" type="button" class="btn-control">取消</button>
+        <button id="byokAddSlotSubmitBtn" type="submit" class="btn-primary">保存槽位</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="byokLabelDialog" closedby="any" aria-labelledby="byokLabelDialogTitle">
+    <form id="byokLabelForm" method="post" action="/api/byok/slots/rename" class="dialog-box" aria-labelledby="byokLabelDialogTitle" novalidate>
+      <div class="dialog-head">
+        <h1 id="byokLabelDialogTitle">编辑槽位名称</h1>
+        <button id="byokLabelCloseBtn" type="button" class="btn-ghost btn-sm" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="form-grid" style="margin-top:0;">
+        <div class="byok-field">
+          <label for="byokEditLabelInput">槽位名称 <span aria-hidden="true">*</span></label>
+          <input id="byokEditLabelInput" name="label" type="text" maxlength="60" required aria-invalid="false" autocomplete="off" enterkeyhint="next">
+        </div>
+        <div class="byok-field">
+          <label for="byokEditNoteInput">备注说明（可选）</label>
+          <input id="byokEditNoteInput" name="note" type="text" maxlength="60" autocomplete="off" enterkeyhint="done">
+        </div>
+        <p id="byokLabelError" class="byok-field-error" role="alert" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button id="byokLabelCancelBtn" type="button" class="btn-control">取消</button>
+        <button id="byokLabelSubmitBtn" type="submit" class="btn-primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="byokRestartDialog" closedby="any" aria-labelledby="byokRestartTitle">
+    <form method="dialog" class="dialog-box">
+      <h1 id="byokRestartTitle">确认切换并重启 Antigravity？</h1>
+      <p id="byokRestartDesc" class="dialog-msg"></p>
+      <p class="variant-sub">无头后台执行器将先关闭 Antigravity、离线搬运 Windows 凭据后再自动重新打开可见窗口（运行中的 AI 对话会被中止）。</p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn-control" autofocus>取消</button>
+        <button id="byokRestartCredOnlyBtn" type="submit" value="cred_only" class="btn-control">仅切换凭据（稍后手动重启）</button>
+        <button type="submit" value="restart" class="btn-primary">确认切换并重启</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Accessible Popover Toast Stack -->
+  <p class="visually-hidden">系统通知</p>
+  <div id="toastLive" aria-live="polite" class="visually-hidden"></div>
+  <div id="toastRegion" popover="manual" role="region" aria-label="通知" class="toast-region"></div>
+
+  <!-- VAULT_INLINE_SCRIPT -->
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>AGY Vault · 插件维护台</title>
+  <script src="/preload.js"></script>
+  <!-- VAULT_INLINE_STYLE -->
+</head>
+<body>
+  <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="ic-vault" viewBox="0 0 16 16"><path d="M2.5 4.2L8 2l5.5 2.2v7.6L8 14l-5.5-2.2z"/><path d="M2.5 4.2L8 6.5l5.5-2.3M8 6.5V14"/></symbol>
+    <symbol id="ic-refresh" viewBox="0 0 16 16"><path d="M12.8 6a5.1 5.1 0 1 0 .1 4M12.8 2.5V6H9.2"/></symbol>
+    <symbol id="ic-ext" viewBox="0 0 16 16"><path d="M6.5 3.5H3.8A1.3 1.3 0 0 0 2.5 4.8v7.4a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3V9.5M9.5 2.5h4v4M7.2 8.8l6.3-6.3"/></symbol>
+    <symbol id="ic-folder" viewBox="0 0 16 16"><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.2 1.3H13a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="ic-key" viewBox="0 0 16 16"><circle cx="5.5" cy="8" r="2.5"/><path d="M8 8h5.5m-2 0v2m-2-2v1.5"/></symbol>
+    <symbol id="ic-restart" viewBox="0 0 16 16"><path d="M12.5 4.8A5.2 5.2 0 1 0 13.2 8M12.5 2v3h-3"/></symbol>
+  </svg>
+
+  <main class="panel-shell">
+    <header class="panel-header">
+      <div class="brand">
+        <svg class="icon brand-icon"><use href="#ic-vault"/></svg>
+        <span class="brand-name">AGY Vault</span>
+        <span id="consoleDot" class="status-dot" title="后台服务状态"></span>
+        <span id="consoleStatusChip" class="version-tag" hidden>运行中</span>
+      </div>
+      <div class="header-actions">
+        <button id="openConvBtn" type="button" class="link-pill" title="直接进入离线对话归属迁移">对话</button>
+        <button id="openMemoryBtn" type="button" class="link-pill" title="直接进入内存与负载分析">内存</button>
+        <button id="refreshBtn" type="button" class="icon-btn" title="刷新概览" aria-label="刷新概览">
+          <svg class="icon"><use href="#ic-refresh"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="metric-strip" aria-label="插件概览">
+      <div class="metric-chip">
+        <span class="metric-lbl">已激活</span>
+        <strong class="metric-val" id="statActive">-</strong>
+      </div>
+      <div class="metric-chip">
+        <span class="metric-lbl">离线变体</span>
+        <strong class="metric-val" id="statOffline">-</strong>
+      </div>
+      <div class="metric-chip">
+        <span class="metric-lbl">多版本</span>
+        <strong class="metric-val" id="statMulti">-</strong>
+      </div>
+      <div class="metric-chip" id="statConflictBox">
+        <span class="metric-lbl">冲突项</span>
+        <strong class="metric-val" id="statConflicts">-</strong>
+      </div>
+    </section>
+
+    <div class="cta-row">
+      <button id="launchOnlyBtn" type="button" class="btn-primary">
+        <svg class="icon"><use href="#ic-ext"/></svg>
+        <span id="launchOnlyLabel">打开网页维护台</span>
+      </button>
+      <button id="launchExitBtn" type="button" class="btn-control" title="先退出 Antigravity 释放文件锁再打开维护台">退出并维护</button>
+    </div>
+
+    <div id="actionBanner" class="banner" hidden></div>
+
+    <section class="stage-card">
+      <div class="section-hdr">
+        <h2>本地插件槽位</h2>
+        <div class="hdr-links">
+          <button id="openVaultDirBtn" type="button" class="link-btn" title="打开 AGY Vault 备份库目录"><svg class="icon"><use href="#ic-folder"/></svg> 备份库</button>
+          <button id="openSidecarDirBtn" type="button" class="link-btn" title="打开 sidecar_data 运行数据目录"><svg class="icon"><use href="#ic-folder"/></svg> sidecar_data</button>
+        </div>
+      </div>
+      <div id="slotList" class="slot-list">
+        <div class="empty-msg">正在扫描本地插件...</div>
+      </div>
+    </section>
+
+    <section class="byok-card" aria-label="额度与 API Key 快捷切换">
+      <div class="section-hdr">
+        <h2>
+          <svg class="icon" aria-hidden="true"><use href="#ic-key"/></svg>
+          <span>额度与 Key</span>
+          <span id="byokEffBadge" class="byok-badge">检测中</span>
+        </h2>
+        <div class="hdr-links">
+          <button id="openByokTabBtn" type="button" class="link-btn" title="在网页维护台中管理多 Key 槽位">管理 <svg class="icon" aria-hidden="true"><use href="#ic-ext"/></svg></button>
+        </div>
+      </div>
+
+      <div id="byokPendingRow" class="byok-alert warn" hidden>
+        <span>凭据已变更，重启后生效</span>
+        <button id="byokRestartNowBtn" type="button" class="btn-primary btn-xs"><svg class="icon" aria-hidden="true"><use href="#ic-restart"/></svg> 立即重启</button>
+      </div>
+
+      <div id="byokUnmanagedRow" class="byok-alert info" hidden>
+        <span id="byokUnmanagedText">检测到未归档 Key</span>
+        <button id="byokCaptureQuickBtn" type="button" class="btn-control btn-xs">一键归档</button>
+      </div>
+
+      <div id="byokQuickList" class="byok-quick-list">
+        <div class="empty-msg">正在加载切换目标...</div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="exitConfirmDialog" closedby="any" aria-labelledby="exitConfirmTitle">
+    <form method="dialog" class="dialog-box">
+      <h1 id="exitConfirmTitle">确认退出 Antigravity 并维护？</h1>
+      <p class="dialog-msg">退出 Antigravity 会立即中止所有运行中的 AI 对话与终端任务。若当前有模型正在工作，建议先选「仅打开维护台」。</p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn-control" autofocus>取消</button>
+        <button type="submit" value="only" class="btn-control">仅打开维护台（不退出）</button>
+        <button type="submit" value="exit" class="btn-danger">确认退出 Antigravity</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="byokConfirmDialog" closedby="any" aria-labelledby="byokConfirmTitle">
+    <form method="dialog" class="dialog-box">
+      <h1 id="byokConfirmTitle">确认切换并重启 Antigravity？</h1>
+      <p id="byokConfirmDesc" class="dialog-msg"></p>
+      <p class="dialog-note">后台执行器将先关闭 Antigravity，安全搬运 Windows 凭据后再自动重新拉起可见窗口（正在运行中的 AI 对话会被中止）。</p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn-control" autofocus>取消</button>
+        <button type="submit" value="cred_only" id="byokConfirmCredOnlyBtn" class="btn-control">仅切换凭据（稍后手动重启）</button>
+        <button type="submit" value="restart" class="btn-primary">确认切换并重启</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- VAULT_INLINE_SCRIPT -->
+</body>
+</html>

@@ -5,13 +5,13 @@
   "type": "module",
   "license": "MIT",
   "author": "LaserUFO <https://github.com/LaserUFO>",
-  "homepage": "https://github.com/LaserUFO/agy-vault#readme",
+  "homepage": "https://github.com/LaserUFO/Antigravity_AGY-Vault#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LaserUFO/agy-vault.git"
+    "url": "https://github.com/LaserUFO/Antigravity_AGY-Vault.git"
   },
   "bugs": {
-    "url": "https://github.com/LaserUFO/agy-vault/issues"
+    "url": "https://github.com/LaserUFO/Antigravity_AGY-Vault/issues"
   },
   "engines": {
     "node": ">=22.5.0"

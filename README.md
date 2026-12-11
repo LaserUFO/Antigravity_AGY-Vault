@@ -29,7 +29,7 @@
 
 ### 方式一：下载 Release 压缩包（推荐）
 
-1. 前往 [Releases](https://github.com/LaserUFO/agy-vault/releases) 下载最新版本的压缩包并解压到任意目录。
+1. 前往 [Releases](https://github.com/LaserUFO/Antigravity_AGY-Vault/releases) 下载最新版本的压缩包并解压到任意目录。
 2. 在解压后的目录中打开 PowerShell 运行安装脚本：
    ```powershell
    node scripts/install-local.mjs
@@ -40,8 +40,8 @@
 ### 方式二：通过 Git 克隆安装
 
 ```powershell
-git clone https://github.com/LaserUFO/agy-vault.git
-cd agy-vault
+git clone https://github.com/LaserUFO/Antigravity_AGY-Vault.git
+cd Antigravity_AGY-Vault
 npm run install:local
 ```
 

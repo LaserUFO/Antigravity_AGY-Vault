@@ -8,8 +8,8 @@
     "name": "LaserUFO",
     "url": "https://github.com/LaserUFO"
   },
-  "homepage": "https://github.com/LaserUFO/agy-vault",
-  "repository": "https://github.com/LaserUFO/agy-vault",
+  "homepage": "https://github.com/LaserUFO/Antigravity_AGY-Vault",
+  "repository": "https://github.com/LaserUFO/Antigravity_AGY-Vault",
   "suggestedPrompts": [
     "打开 AGY Vault 侧边栏面板，查看本地插件槽位与冲突状态",
     "打开 AGY Vault 维护台分析插件内存占用或迁移历史对话",

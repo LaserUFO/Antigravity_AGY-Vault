@@ -82,7 +82,7 @@ function verifyAllFilesExist(srcDir, dstDir) {
 }
 
 function copyIncludeList(srcRoot, dstRoot) {
-  const items = ['package.json', 'plugin.json', 'README.md', 'assets', 'skills', 'sidecars', 'src', 'scripts'];
+  const items = ['package.json', 'plugin.json', 'README.md', 'LICENSE', 'assets', 'skills', 'sidecars', 'src', 'scripts'];
   mkdirSync(dstRoot, { recursive: true });
   for (const rel of items) {
     const src = join(srcRoot, rel);

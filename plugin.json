@@ -2,7 +2,7 @@
   "name": "agy-vault",
   "displayName": "AGY Vault · 反重力离线插件维护台",
   "description": "Offline plugin backup, same-name plugin hard-switcher, conflict doctor, memory profiler, offline conversation-to-project migrator, Gemini API Key / Account Quota BYOK switcher, and standalone maintenance console for Google Antigravity.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "logo": "assets/logo.svg",
   "author": {
     "name": "LaserUFO",

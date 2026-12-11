@@ -448,8 +448,32 @@ input[type="checkbox"] {
 
 .form-grid { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 550; color: var(--label); }
-.checkbox-row { flex-direction: row !important; align-items: center; gap: 7px !important; font-weight: 500 !important; color: var(--text) !important; min-height: 30px; margin: 0; }
-.card-head-row .checkbox-row { margin-top: 0; }
+.checkbox-row,
+.form-grid .checkbox-row {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--text);
+  cursor: pointer;
+}
+.form-grid .checkbox-row { display: flex; }
+.card-head-row > div:first-child { flex: 1 1 220px; min-width: 0; }
+.card-head-row .checkbox-row { margin: 0; font-size: 12px; color: var(--label); white-space: nowrap; }
+.mem-rank-actions { gap: 10px; }
+.conflicts-list .checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 0;
+  line-height: 1.4;
+}
+.conflicts-list .checkbox-row input[type="checkbox"] { margin-top: 2px; }
 .input-row, .folder-bar { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
 .input-row input[type="text"] { flex: 1 1 200px; }
 
@@ -583,9 +607,10 @@ input[type="checkbox"] {
   border-collapse: separate;
   border-spacing: 0;
   inline-size: 100%;
-  min-inline-size: 720px;
+  min-inline-size: 640px;
   font-size: 12.5px;
 }
+.mem-cell-stack { display: flex; flex-direction: column; gap: 1px; }
 .mem-table thead, .mem-raw-table thead {
   position: sticky;
   inset-block-start: 0;
@@ -598,6 +623,14 @@ input[type="checkbox"] {
   text-align: left;
   vertical-align: top;
 }
+.mem-table thead th, .mem-raw-table thead th {
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--label);
+  vertical-align: middle;
+  white-space: nowrap;
+}
 .mem-table th:has(> button) { padding: 0; }
 .mem-table th > button {
   width: 100%;
@@ -609,12 +642,14 @@ input[type="checkbox"] {
   color: var(--label);
   font-weight: 600;
   font-size: 12px;
+  line-height: 1.25;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: 5px;
   white-space: nowrap;
 }
+.mem-table th > button:focus-visible { outline-offset: -2px; }
 .mem-table th > button:hover { background: var(--hover); color: var(--text); }
 .sort-indicator::after { content: "↕"; opacity: 0.35; font-size: 10px; }
 th[aria-sort="ascending"] .sort-indicator::after { content: "▲"; opacity: 1; color: var(--accent); }
@@ -633,7 +668,14 @@ th[aria-sort="descending"] .sort-indicator::after { content: "▼"; opacity: 1; 
 }
 .mem-cmd-cell { max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-@container (width < 600px) {
+@container (width < 880px) {
+  .mem-table { font-size: 12px; }
+  .mem-table th:not(:has(> button)), .mem-table td { padding: 7px 7px; }
+  .mem-table thead th:not(:has(> button)), .mem-table th > button { padding: 7px 7px; font-size: 11.5px; gap: 3px; }
+  .mem-table td:last-child .input-row { flex-wrap: nowrap; gap: 4px; }
+}
+
+@container (width < 760px) {
   .mem-table { min-inline-size: 0; }
   .mem-table, .mem-table thead, .mem-table tbody, .mem-table tr, .mem-table td { display: block; }
   .mem-table thead { display: none; }
@@ -641,11 +683,28 @@ th[aria-sort="descending"] .sort-indicator::after { content: "▼"; opacity: 1; 
     margin-block-end: 8px;
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 7px;
+    padding: 8px;
     background: var(--card);
   }
-  .mem-table td { border-bottom: 0; padding: 3px 6px; display: flex; justify-content: space-between; gap: 8px; }
-  .mem-table td[data-label]::before { content: attr(data-label) ": "; font-weight: 600; color: var(--muted); }
+  .mem-table td {
+    border-bottom: 0;
+    padding: 4px 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .mem-table td:first-child {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--sep);
+  }
+  .mem-table td:first-child::before { font-size: 11px; }
+  .mem-table td:not(:first-child) .mem-cell-stack { align-items: flex-end; text-align: right; }
+  .mem-table td[data-label]::before { content: attr(data-label) ": "; font-weight: 600; color: var(--muted); flex: none; }
 }
 
 /* Native <details> Accordion */
@@ -1059,7 +1118,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); overflow: hidden; overscroll-
       <div class="brand-group">
         <svg class="icon brand-icon" aria-hidden="true"><use href="#ic-vault"/></svg>
         <h1>AGY Vault</h1>
-        <span class="version-tag" id="vaultPathBanner">v1.2.0</span>
+        <span class="version-tag" id="vaultPathBanner">v1.2.1</span>
       </div>
 
       <div class="host-controls">
@@ -1320,8 +1379,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); overflow: hidden; overscroll-
             <h2>插件实时内存与静态负载排行</h2>
             <p class="card-desc">点击列头可排序，默认隐藏零进程占用的原生已禁用插件；展开行内明细可查看进程归属来源。</p>
           </div>
-          <div class="input-row">
-            <label id="memShowDisabledWrap" class="checkbox-row card-desc" hidden>
+          <div class="input-row mem-rank-actions">
+            <label id="memShowDisabledWrap" class="checkbox-row" hidden>
               <input id="memShowDisabledChk" type="checkbox">
               <span id="memShowDisabledLabel">显示原生已禁用插件 (0)</span>
             </label>
@@ -2148,7 +2207,7 @@ function renderOtherTabs() {
 
   const bannerEl = document.getElementById('vaultPathBanner');
   if (bannerEl) {
-    bannerEl.textContent = `v${appState.version || '1.1.0'}`;
+    bannerEl.textContent = `v${appState.version || '1.2.1'}`;
     bannerEl.title = `插件目录: ${appState.paths.pluginsDir}\n离线备份库: ${appState.paths.vaultDir}`;
   }
   const pathsSumEl = document.getElementById('settingsPathsSummary');
@@ -3379,13 +3438,15 @@ function renderMemoryTab() {
               </td>
               <td data-label="活跃进程" class="mem-num" data-value="${totalProcs}">${p.activeProcessCount}${p.orphanProcessCount ? ` (+${p.orphanProcessCount} 孤儿)` : ''}</td>
               <td data-label="Private 私有内存" class="mem-num" data-value="${p.totalPrivateBytes}">
-                <strong>${fmtMb(p.totalPrivateBytes)}</strong>
-                ${pDelta ? `<div>${fmtDeltaHtml(pDelta.privateDeltaBytes)}</div>` : ''}
+                <div class="mem-cell-stack">
+                  <strong>${fmtMb(p.totalPrivateBytes)}</strong>
+                  ${pDelta ? `<div>${fmtDeltaHtml(pDelta.privateDeltaBytes)}</div>` : ''}
+                </div>
               </td>
               <td data-label="Working Set" class="mem-num" data-value="${p.totalWorkingSetBytes}">${fmtMb(p.totalWorkingSetBytes)}</td>
               <td data-label="CPU 耗时" class="mem-num" data-value="${totalCpu.toFixed(1)}">${totalCpu.toFixed(1)}s</td>
-              <td data-label="静态 Token 估算" class="mem-num" data-value="${p.totalStaticTokens}">~${p.totalStaticTokens} tok<div class="variant-sub">${p.skillCount} 技能</div></td>
-              <td data-label="sidecar_data" class="mem-num" data-value="${p.sidecarDataBytes}">${fmtBytes(p.sidecarDataBytes)}<div class="variant-sub">${p.sidecarDataFileCount} 文件</div></td>
+              <td data-label="静态 Token 估算" class="mem-num" data-value="${p.totalStaticTokens}"><div class="mem-cell-stack"><span>~${p.totalStaticTokens} tok</span><span class="variant-sub">${p.skillCount} 技能</span></div></td>
+              <td data-label="sidecar_data" class="mem-num" data-value="${p.sidecarDataBytes}"><div class="mem-cell-stack"><span>${fmtBytes(p.sidecarDataBytes)}</span><span class="variant-sub">${p.sidecarDataFileCount} 文件</span></div></td>
               <td data-label="操作"><div class="input-row">${actions.join('') || '<span class="variant-sub">-</span>'}</div></td>
             </tr>`;
           })

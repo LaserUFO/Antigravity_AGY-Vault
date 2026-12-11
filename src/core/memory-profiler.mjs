@@ -486,14 +486,17 @@ $freeBytes = ([int64]$os.FreePhysicalMemory) * 1024
 function buildKnownPluginMatcher(allKnownPlugins) {
   const mcpNeedles = [];
   const uniqueSidecarNeedles = [];
-  const sidecarArgCount = new Map();
+  // Count distinct owning plugins (not individual sidecars) so multi-sidecar plugins sharing e.g. `dist/server.cjs` still match uniquely.
+  const sidecarArgPlugins = new Map();
 
   for (const plg of allKnownPlugins) {
+    const ownerKey = String(plg.dir || '').toLowerCase();
     for (const sc of plg.sidecarEntries || []) {
       for (const rawArg of sc.args || []) {
         const normArg = normLowerPath(rawArg).trim();
-        if (!normArg || GENERIC_ENTRY_SCRIPTS.has(normArg)) continue;
-        sidecarArgCount.set(normArg, (sidecarArgCount.get(normArg) || 0) + 1);
+        if (!normArg || normArg.startsWith('-') || GENERIC_ENTRY_SCRIPTS.has(normArg)) continue;
+        if (!sidecarArgPlugins.has(normArg)) sidecarArgPlugins.set(normArg, new Set());
+        sidecarArgPlugins.get(normArg).add(ownerKey);
       }
     }
   }
@@ -507,14 +510,22 @@ function buildKnownPluginMatcher(allKnownPlugins) {
         mcpNeedles.push({ needle: normArg, pluginDir: plg.dir, serverKey: mcp.key });
       }
     }
+    const foldersByArg = new Map();
     for (const sc of plg.sidecarEntries || []) {
       for (const rawArg of sc.args || []) {
         const normArg = normLowerPath(rawArg).trim();
-        if (!normArg || GENERIC_ENTRY_SCRIPTS.has(normArg)) continue;
-        if (sidecarArgCount.get(normArg) === 1) {
-          uniqueSidecarNeedles.push({ needle: normArg, pluginDir: plg.dir, sidecarFolder: sc.sidecarFolder });
-        }
+        if (!normArg || normArg.startsWith('-') || GENERIC_ENTRY_SCRIPTS.has(normArg)) continue;
+        if (sidecarArgPlugins.get(normArg)?.size !== 1) continue;
+        if (!foldersByArg.has(normArg)) foldersByArg.set(normArg, new Set());
+        if (sc.sidecarFolder) foldersByArg.get(normArg).add(sc.sidecarFolder);
       }
+    }
+    for (const [normArg, scFolders] of foldersByArg.entries()) {
+      uniqueSidecarNeedles.push({
+        needle: normArg,
+        pluginDir: plg.dir,
+        sidecarFolder: scFolders.size === 1 ? [...scFolders][0] : '',
+      });
     }
   }
 
@@ -788,7 +799,14 @@ export function analyzeMemorySnapshot({
   }
 
   // 4. Three-tier plugin attribution (Pass 1: PID / Port / Cmdline)
-  const claimedActiveDirs = new Set();
+  const claimedSidecarKeys = new Set();
+  const claimedSidecarCounts = new Map();
+  const markSidecarClaimed = (pluginDir, sidecarFolder = '') => {
+    const pluginKey = String(pluginDir || '').toLowerCase();
+    if (!pluginKey) return;
+    claimedSidecarCounts.set(pluginKey, (claimedSidecarCounts.get(pluginKey) || 0) + 1);
+    if (sidecarFolder) claimedSidecarKeys.add(`${pluginKey}::${String(sidecarFolder).toLowerCase()}`);
+  };
   for (const grp of pluginGroups) {
     const orderedMembers = [grp.members.find((m) => m.pid === grp.serverPid), ...grp.members].filter(Boolean);
     const runtimeMembers = orderedMembers.filter((m) => isSidecarRuntimeProc(m));
@@ -837,7 +855,22 @@ export function analyzeMemorySnapshot({
         const dirMatch = /\/\.gemini\/(?:config\/plugins|antigravity\/builtin\/plugins)\/([^/\s"']+)/i.exec(lowerCmd);
         if (dirMatch) {
           const canonical = resolveCanonicalPluginDir(dirMatch[1], pluginLookupByDir, pluginLookupBySlot);
-          hit = { pluginDir: canonical, sidecarFolder: '', confidence: 'high', method: 'cmdline-path-match' };
+          const canonicalLower = canonical.toLowerCase();
+          const matchedMcp = orderedMembers.some((proc) => {
+            const procCmd = normLowerPath(proc.cmd);
+            return matcher.mcpNeedles.some((mn) => mn.pluginDir.toLowerCase() === canonicalLower && procCmd.includes(mn.needle));
+          });
+          if (matchedMcp) {
+            hit = { pluginDir: canonical, sidecarFolder: '', confidence: 'high', method: 'mcp-cmdline-match' };
+          } else {
+            const scFolderMatch = /\/sidecars\/([^/\s"']+)\//i.exec(lowerCmd);
+            hit = {
+              pluginDir: canonical,
+              sidecarFolder: scFolderMatch ? scFolderMatch[1] : '',
+              confidence: 'high',
+              method: 'cmdline-path-match',
+            };
+          }
           break;
         }
         for (const mn of matcher.mcpNeedles) {
@@ -859,7 +892,13 @@ export function analyzeMemorySnapshot({
 
     if (hit) {
       grp.attribution = hit;
-      if (grp.isActive && hit.pluginDir) claimedActiveDirs.add(hit.pluginDir.toLowerCase());
+      const isSidecarHit =
+        hit.method !== 'mcp-cmdline-match' &&
+        (hit.method !== 'cmdline-path-match' ||
+          orderedMembers.some((m) => /sidecar_sdk|register_loader\.js|agy-node\.cmd|\/sidecars\//i.test(normLowerPath(m.cmd))));
+      if (grp.isActive && hit.pluginDir && isSidecarHit) {
+        markSidecarClaimed(hit.pluginDir, hit.sidecarFolder);
+      }
     }
   }
 
@@ -874,10 +913,16 @@ export function analyzeMemorySnapshot({
       const diff = Math.abs(ev.startedMs - grp.startedMs);
       if (diff > START_TIME_MATCH_WINDOW_MS) continue;
       const canonical = resolveCanonicalPluginDir(ev.pluginDir, pluginLookupByDir, pluginLookupBySlot);
-      const plgMeta =
-        pluginLookupByDir.get(canonical.toLowerCase()) || pluginLookupBySlot.get(canonical.toLowerCase()) || null;
+      const canonicalKey = canonical.toLowerCase();
+      const plgMeta = pluginLookupByDir.get(canonicalKey) || pluginLookupBySlot.get(canonicalKey) || null;
       if (plgMeta && plgMeta.hostEnabled === false) continue;
-      if (grp.isActive && claimedActiveDirs.has(canonical.toLowerCase())) continue;
+      const expectedSidecarCount = Math.max(1, plgMeta?.sidecarEntries?.length || 1);
+      if (grp.isActive) {
+        if (ev.sidecarFolder && claimedSidecarKeys.has(`${canonicalKey}::${String(ev.sidecarFolder).toLowerCase()}`)) {
+          continue;
+        }
+        if ((claimedSidecarCounts.get(canonicalKey) || 0) >= expectedSidecarCount) continue;
+      }
       if (diff < bestDiff) {
         bestDiff = diff;
         bestEv = { canonical, ev };
@@ -890,7 +935,7 @@ export function analyzeMemorySnapshot({
         confidence: 'medium',
         method: 'start-time-match',
       };
-      if (grp.isActive) claimedActiveDirs.add(bestEv.canonical.toLowerCase());
+      if (grp.isActive) markSidecarClaimed(bestEv.canonical, bestEv.ev.sidecarFolder || '');
     } else {
       grp.attribution = {
         pluginDir: `__unattributed_${grp.serverPid}`,

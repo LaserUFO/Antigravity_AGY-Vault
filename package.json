@@ -1,6 +1,6 @@
 {
   "name": "agy-vault",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Offline plugin backup, hard-switch same-name manager, memory profiler, conversation-to-project migrator, Gemini API Key / Account Quota BYOK switcher, and standalone maintenance console for Google Antigravity.",
   "type": "module",
   "license": "MIT",

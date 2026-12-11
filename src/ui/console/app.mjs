@@ -381,7 +381,7 @@ function renderOtherTabs() {
 
   const bannerEl = document.getElementById('vaultPathBanner');
   if (bannerEl) {
-    bannerEl.textContent = `v${appState.version || '1.1.0'}`;
+    bannerEl.textContent = `v${appState.version || '1.2.1'}`;
     bannerEl.title = `插件目录: ${appState.paths.pluginsDir}\n离线备份库: ${appState.paths.vaultDir}`;
   }
   const pathsSumEl = document.getElementById('settingsPathsSummary');
@@ -1612,13 +1612,15 @@ function renderMemoryTab() {
               </td>
               <td data-label="活跃进程" class="mem-num" data-value="${totalProcs}">${p.activeProcessCount}${p.orphanProcessCount ? ` (+${p.orphanProcessCount} 孤儿)` : ''}</td>
               <td data-label="Private 私有内存" class="mem-num" data-value="${p.totalPrivateBytes}">
-                <strong>${fmtMb(p.totalPrivateBytes)}</strong>
-                ${pDelta ? `<div>${fmtDeltaHtml(pDelta.privateDeltaBytes)}</div>` : ''}
+                <div class="mem-cell-stack">
+                  <strong>${fmtMb(p.totalPrivateBytes)}</strong>
+                  ${pDelta ? `<div>${fmtDeltaHtml(pDelta.privateDeltaBytes)}</div>` : ''}
+                </div>
               </td>
               <td data-label="Working Set" class="mem-num" data-value="${p.totalWorkingSetBytes}">${fmtMb(p.totalWorkingSetBytes)}</td>
               <td data-label="CPU 耗时" class="mem-num" data-value="${totalCpu.toFixed(1)}">${totalCpu.toFixed(1)}s</td>
-              <td data-label="静态 Token 估算" class="mem-num" data-value="${p.totalStaticTokens}">~${p.totalStaticTokens} tok<div class="variant-sub">${p.skillCount} 技能</div></td>
-              <td data-label="sidecar_data" class="mem-num" data-value="${p.sidecarDataBytes}">${fmtBytes(p.sidecarDataBytes)}<div class="variant-sub">${p.sidecarDataFileCount} 文件</div></td>
+              <td data-label="静态 Token 估算" class="mem-num" data-value="${p.totalStaticTokens}"><div class="mem-cell-stack"><span>~${p.totalStaticTokens} tok</span><span class="variant-sub">${p.skillCount} 技能</span></div></td>
+              <td data-label="sidecar_data" class="mem-num" data-value="${p.sidecarDataBytes}"><div class="mem-cell-stack"><span>${fmtBytes(p.sidecarDataBytes)}</span><span class="variant-sub">${p.sidecarDataFileCount} 文件</span></div></td>
               <td data-label="操作"><div class="input-row">${actions.join('') || '<span class="variant-sub">-</span>'}</div></td>
             </tr>`;
           })

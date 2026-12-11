@@ -3,7 +3,7 @@
 export const PLUGIN_ID = 'agy-vault';
 export const SIDECAR_ID = 'launcher_pane';
 export const PLUGIN_DISPLAY_NAME = 'AGY Vault · 反重力离线插件维护台';
-export const PLUGIN_VERSION = '1.2.0';
+export const PLUGIN_VERSION = '1.2.1';
 export const SIDECAR_URI = `sidecar://${PLUGIN_ID}/${SIDECAR_ID}/`;
 export const CUSTOMIZATION_URI = `customization://${PLUGIN_ID}`;
 

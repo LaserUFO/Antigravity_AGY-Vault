@@ -28,10 +28,11 @@ function makePlugin(dir, name, version = '1.0.0', extra = {}) {
       'utf8',
     );
   }
-  if (extra.sidecar) {
-    const scDir = join(dir, 'sidecars', extra.sidecar.folder);
+  const sidecarList = Array.isArray(extra.sidecars) ? extra.sidecars : extra.sidecar ? [extra.sidecar] : [];
+  for (const sc of sidecarList) {
+    const scDir = join(dir, 'sidecars', sc.folder);
     mkdirSync(scDir, { recursive: true });
-    writeFileSync(join(scDir, 'sidecar.json'), JSON.stringify(extra.sidecar.manifest), 'utf8');
+    writeFileSync(join(scDir, 'sidecar.json'), JSON.stringify(sc.manifest), 'utf8');
   }
   if (extra.mcp) {
     writeFileSync(join(dir, 'mcp_config.json'), JSON.stringify(extra.mcp), 'utf8');
@@ -451,6 +452,155 @@ test('memory profiler prevents recycled PID hijacking, interactive shell capture
     assert.equal(emptySc?.cleanable, true);
     assert.equal(snap.advisories.some((a) => a.id === 'stale-sidecar-data'), false);
     assert.ok(morningMs < nightMs);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('memory profiler attributes multi-sidecar plugins sharing dist/server.cjs or generic main.mjs alongside MCP servers', () => {
+  const root = mkdtempSync(join(tmpdir(), 'agy-vault-mem-multi-'));
+  try {
+    const configDir = join(root, 'config');
+    const pluginsDir = join(configDir, 'plugins');
+    const sidecarDataDir = join(root, 'sidecar_data');
+    mkdirSync(pluginsDir, { recursive: true });
+
+    // Case 1: Single plugin with two sidecars sharing `dist/server.cjs` + two MCP servers (e.g. scientific-literature)
+    makePlugin(join(pluginsDir, 'scientific-literature'), 'scientific-literature', '1.1.0', {
+      sidecars: [
+        { folder: 'citations_viewer', manifest: { command: 'node', args: ['dist/server.cjs'], has_web_ui: true } },
+        { folder: 'curated_dataset_viewer', manifest: { command: 'node', args: ['dist/server.cjs'], has_web_ui: true } },
+      ],
+      mcp: {
+        mcpServers: {
+          citations_viewer_mcp: { command: 'node', args: ['sidecars/citations_viewer/dist/mcp_entry.cjs'] },
+          dataset_viewer: { command: 'node', args: ['sidecars/curated_dataset_viewer/dist/mcp_entry.cjs'] },
+        },
+      },
+    });
+
+    // Case 2: Single plugin with two generic `main.mjs` sidecars + MCP (start-time fallback must not be blocked by MCP)
+    makePlugin(join(pluginsDir, 'multi-generic'), 'multi-generic', '1.0.0', {
+      sidecars: [
+        { folder: 'pane_a', manifest: { command: 'node', args: ['main.mjs'], has_web_ui: true } },
+        { folder: 'pane_b', manifest: { command: 'node', args: ['main.mjs'], has_web_ui: true } },
+      ],
+      mcp: {
+        mcpServers: {
+          multi_mcp: { command: 'node', args: ['mcp/multi_generic_entry.mjs'] },
+        },
+      },
+    });
+
+    const tSciIso = '2026-12-11T22:40:10+08:00';
+    const tMultiIso = '2026-12-11T22:40:40+08:00';
+    for (const [plg, sc, iso] of [
+      ['scientific-literature', 'citations_viewer', tSciIso],
+      ['scientific-literature', 'curated_dataset_viewer', tSciIso],
+      ['multi-generic', 'pane_a', tMultiIso],
+      ['multi-generic', 'pane_b', tMultiIso],
+    ]) {
+      mkdirSync(join(sidecarDataDir, plg, sc, 'logs'), { recursive: true });
+      writeFileSync(
+        join(sidecarDataDir, plg, sc, 'logs', 'sidecar.log'),
+        `=== sidecar "${plg}/${sc}" started at ${iso} ===\n=== sidecar "${plg}/${sc}" runs unsandboxed ===\n`,
+        'utf8',
+      );
+    }
+
+    const sciMs = Date.parse(tSciIso) + 200;
+    const multiMs = Date.parse(tMultiIso) + 200;
+    const activeScan = scanActivePlugins({ configDir, pluginsDir });
+    const sidecarInventory = collectSidecarDataInventory(sidecarDataDir);
+    const MB = 1024 * 1024;
+
+    const processes = [
+      { pid: 100, ppid: 1, name: 'Antigravity.exe', exe: 'Antigravity.exe', cmd: '"Antigravity.exe"', privateBytes: 100 * MB, workingSetBytes: 180 * MB, cpuSec: 5, startedMs: sciMs },
+      { pid: 200, ppid: 100, name: 'language_server.exe', exe: 'C:\\Programs\\antigravity\\resources\\bin\\language_server.exe', cmd: 'language_server.exe --standalone --override_ide_name antigravity', privateBytes: 500 * MB, workingSetBytes: 550 * MB, cpuSec: 12, startedMs: sciMs },
+
+      // Scientific Literature: 2 MCPs + 2 cmd.exe->Antigravity.exe (dist/server.cjs)
+      { pid: 3001, ppid: 200, name: 'node.exe', exe: 'node.exe', cmd: 'node sidecars/citations_viewer/dist/mcp_entry.cjs', privateBytes: 20 * MB, workingSetBytes: 50 * MB, cpuSec: 0.1, startedMs: sciMs },
+      { pid: 3002, ppid: 200, name: 'node.exe', exe: 'node.exe', cmd: 'node sidecars/curated_dataset_viewer/dist/mcp_entry.cjs', privateBytes: 22 * MB, workingSetBytes: 52 * MB, cpuSec: 0.1, startedMs: sciMs },
+      { pid: 47500, ppid: 200, name: 'cmd.exe', exe: 'cmd.exe', cmd: 'cmd.exe /c ""agy-node.cmd" --import=file:///.../sidecar_sdk/register_loader.js dist/server.cjs"', privateBytes: 5 * MB, workingSetBytes: 9 * MB, cpuSec: 0.1, startedMs: sciMs },
+      { pid: 55448, ppid: 47500, name: 'Antigravity.exe', exe: 'Antigravity.exe', cmd: '"Antigravity.exe" --import=file:///.../sidecar_sdk/register_loader.js dist/server.cjs', privateBytes: 33 * MB, workingSetBytes: 104 * MB, cpuSec: 0.3, startedMs: sciMs },
+      { pid: 15204, ppid: 200, name: 'cmd.exe', exe: 'cmd.exe', cmd: 'cmd.exe /c ""agy-node.cmd" --import=file:///.../sidecar_sdk/register_loader.js dist/server.cjs"', privateBytes: 5 * MB, workingSetBytes: 9 * MB, cpuSec: 0.1, startedMs: sciMs },
+      { pid: 48824, ppid: 15204, name: 'Antigravity.exe', exe: 'Antigravity.exe', cmd: '"Antigravity.exe" --import=file:///.../sidecar_sdk/register_loader.js dist/server.cjs', privateBytes: 33 * MB, workingSetBytes: 104 * MB, cpuSec: 0.4, startedMs: sciMs },
+
+      // Multi Generic: 1 MCP + 2 main.mjs sidecars
+      { pid: 4001, ppid: 200, name: 'node.exe', exe: 'node.exe', cmd: 'node mcp/multi_generic_entry.mjs', privateBytes: 18 * MB, workingSetBytes: 40 * MB, cpuSec: 0.2, startedMs: multiMs },
+      { pid: 4002, ppid: 200, name: 'Antigravity.exe', exe: 'Antigravity.exe', cmd: '"Antigravity.exe" --import=file:///.../sidecar_sdk/register_loader.js main.mjs', privateBytes: 30 * MB, workingSetBytes: 80 * MB, cpuSec: 0.2, startedMs: multiMs },
+      { pid: 4003, ppid: 200, name: 'Antigravity.exe', exe: 'Antigravity.exe', cmd: '"Antigravity.exe" --import=file:///.../sidecar_sdk/register_loader.js main.mjs', privateBytes: 31 * MB, workingSetBytes: 82 * MB, cpuSec: 0.2, startedMs: multiMs },
+    ];
+
+    const snap = analyzeMemorySnapshot({
+      osMemory: { totalBytes: 64 * 1024 * MB, freeBytes: 40 * 1024 * MB },
+      processes,
+      listeningPortsByPid: new Map([
+        [55448, [63369]],
+        [48824, [63375]],
+        [4002, [63401]],
+        [4003, [63402]],
+      ]),
+      sidecarInventory,
+      activePlugins: activeScan.installed,
+      builtinPlugins: [],
+      selfPid: 99999,
+      nowMs: Date.now(),
+    });
+
+    assert.equal(snap.plugins.some((p) => p.origin === 'unattributed'), false);
+    const sciRow = snap.plugins.find((p) => p.dir === 'scientific-literature');
+    assert.ok(sciRow);
+    assert.equal(sciRow.activeProcessCount, 6);
+    assert.equal(sciRow.activePrivateBytes, 118 * MB);
+    assert.deepEqual(sciRow.listeningPorts, [63369, 63375]);
+
+    const multiRow = snap.plugins.find((p) => p.dir === 'multi-generic');
+    assert.ok(multiRow);
+    assert.equal(multiRow.activeProcessCount, 3);
+    assert.equal(multiRow.activePrivateBytes, 79 * MB);
+    assert.deepEqual(multiRow.listeningPorts, [63401, 63402]);
+
+    // Case 3: Full absolute plugin path to an MCP living inside `sidecars/<sc>/...` must not consume sidecar quota
+    const fullPathMcpProcs = processes.map((p) =>
+      p.pid === 4001
+        ? {
+            ...p,
+            cmd: 'node C:/Users/alice/.gemini/config/plugins/multi-generic/sidecars/pane_a/mcp_generic_entry.mjs',
+          }
+        : p,
+    );
+    makePlugin(join(pluginsDir, 'multi-generic'), 'multi-generic', '1.0.0', {
+      sidecars: [
+        { folder: 'pane_a', manifest: { command: 'node', args: ['main.mjs'], has_web_ui: true } },
+        { folder: 'pane_b', manifest: { command: 'node', args: ['main.mjs'], has_web_ui: true } },
+      ],
+      mcp: {
+        mcpServers: {
+          multi_mcp: { command: 'node', args: ['sidecars/pane_a/mcp_generic_entry.mjs'] },
+        },
+      },
+    });
+    const activeScan2 = scanActivePlugins({ configDir, pluginsDir });
+    const snapFullMcp = analyzeMemorySnapshot({
+      osMemory: { totalBytes: 64 * 1024 * MB, freeBytes: 40 * 1024 * MB },
+      processes: fullPathMcpProcs,
+      listeningPortsByPid: new Map([
+        [55448, [63369]],
+        [48824, [63375]],
+        [4002, [63401]],
+        [4003, [63402]],
+      ]),
+      sidecarInventory,
+      activePlugins: activeScan2.installed,
+      builtinPlugins: [],
+      selfPid: 99999,
+      nowMs: Date.now(),
+    });
+    assert.equal(snapFullMcp.plugins.some((p) => p.origin === 'unattributed'), false);
+    const multiRow2 = snapFullMcp.plugins.find((p) => p.dir === 'multi-generic');
+    assert.equal(multiRow2.activeProcessCount, 3);
+    assert.deepEqual(multiRow2.listeningPorts, [63401, 63402]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

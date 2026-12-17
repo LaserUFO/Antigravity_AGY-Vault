@@ -157,7 +157,7 @@ function buildPublicState({ credAll, meta, bootSnapshot = null, metaPath = '' })
   const slots = [];
   for (const [slotId, cred] of liveBySlotId.entries()) {
     const m = meta.slots[slotId] || {};
-    const label = sanitizeLabel(m.label, `Gemini Key (${maskFromLast2(cred.last2)})`);
+    const label = sanitizeLabel(m.label, 'Gemini Key');
     slots.push({
       slotId,
       label,
@@ -326,7 +326,7 @@ export function createByokSwitcher({
       }
     }
 
-    const fallbackLabel = `自动归档 Key (${maskFromLast2(active.last2)})`;
+    const fallbackLabel = '自动归档 Key';
     const label = sanitizeLabel(preferredLabel, fallbackLabel);
     const newSlotId = generateSlotId(preferredLabel ? label : 'captured', existingIds);
     const dstTarget = slotIdToTarget(newSlotId);
@@ -411,7 +411,7 @@ export function createByokSwitcher({
       const backupRes = await ensureActiveBackedUpInternal({
         credAll,
         meta,
-        preferredLabel: sanitizeLabel(label, `已绑定 Key (${maskFromLast2(credAll.active.last2)})`),
+        preferredLabel: sanitizeLabel(label, '已绑定 Key'),
       });
       if (note && backupRes.matchedSlotId && meta.slots[backupRes.matchedSlotId]) {
         meta.slots[backupRes.matchedSlotId].note = sanitizeLabel(note, '');
@@ -639,7 +639,7 @@ export function createByokSwitcher({
       } else {
         meta.slots[slotId] = {
           slotId,
-          label: `Gemini Key (${maskFromLast2(targetCred.last2)})`,
+          label: 'Gemini Key',
           note: '',
           createdAt: ts,
           updatedAt: ts,

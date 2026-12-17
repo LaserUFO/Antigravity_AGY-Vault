@@ -144,17 +144,29 @@ export function readHostConfigReadOnly(configDir = resolveAntigravityConfigDir()
   }
 
   const mcpPath = join(resolve(configDir), 'mcp_config.json');
+  const userMcpServerDefs = [];
   if (existsSync(mcpPath)) {
     try {
       const mcp = parseJsonc(readFileSync(mcpPath, 'utf8'));
       const servers = mcp?.mcpServers && typeof mcp.mcpServers === 'object' ? mcp.mcpServers : {};
-      for (const key of Object.keys(servers)) userMcpServerNames.add(key);
+      for (const [key, cfg] of Object.entries(servers)) {
+        userMcpServerNames.add(key);
+        if (!cfg || typeof cfg !== 'object') continue;
+        const isStdio = typeof cfg.command === 'string' && Boolean(cfg.command.trim());
+        if (!isStdio) continue;
+        userMcpServerDefs.push({
+          key,
+          command: String(cfg.command || '').trim(),
+          args: Array.isArray(cfg.args) ? cfg.args.map((a) => String(a)) : [],
+          isStdio: true,
+        });
+      }
     } catch {
       /* ignore */
     }
   }
 
-  return { enabledByDir, installedFromByDir, userMcpServerNames };
+  return { enabledByDir, installedFromByDir, userMcpServerNames, userMcpServerDefs };
 }
 
 function stripSourceComments(source, filePath = '') {
@@ -707,6 +719,7 @@ export function scanActivePlugins({ configDir = resolveAntigravityConfigDir(), p
     configDir: resolvedConfigDir,
     pluginsDir: resolvedPluginsDir,
     userMcpServerNames: hostCfg.userMcpServerNames,
+    userMcpServerDefs: hostCfg.userMcpServerDefs,
     installed,
   };
 }

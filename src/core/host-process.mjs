@@ -7,7 +7,14 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { PLUGIN_ID, PLUGIN_VERSION } from '../shared/constants.mjs';
 import { writeJsonAtomic } from '../shared/fs-lock.mjs';
-import { loadSettings, resolveControlDir, resolveRuntimeDir } from '../shared/paths.mjs';
+import { parseJsonc } from '../shared/jsonc.mjs';
+import {
+  loadSettings,
+  resolveControlDir,
+  resolvePluginsDir,
+  resolveRuntimeDir,
+  samePluginName,
+} from '../shared/paths.mjs';
 
 const execFileAsync = promisify(execFile);
 const lsPidOwnershipCache = new Map();
@@ -143,6 +150,131 @@ export function findAntigravityExecutable(configuredPath = '') {
     if (c && existsSync(c)) return c;
   }
   return '';
+}
+
+let cachedAgyCliExe = '';
+
+function isSafePluginDirName(dir) {
+  return Boolean(dir) && !dir.startsWith('-') && dir !== '.' && dir !== '..' && !/[\\/\x00-\x1f\x7f]/.test(dir);
+}
+
+export function findAgyCliExecutable({ forceRefresh = false } = {}) {
+  if (!forceRefresh && cachedAgyCliExe && existsSync(cachedAgyCliExe)) {
+    return cachedAgyCliExe;
+  }
+  const isWin = process.platform === 'win32';
+  const candidates = [
+    process.env.AGY_CLI_EXE ? resolve(process.env.AGY_CLI_EXE) : '',
+    ...(isWin
+      ? [
+          process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe') : '',
+          process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Programs', 'antigravity', 'bin', 'agy.exe') : '',
+          process.env.USERPROFILE ? join(process.env.USERPROFILE, '.local', 'bin', 'agy.exe') : '',
+        ]
+      : [
+          '/usr/local/bin/agy',
+          '/usr/bin/agy',
+          process.env.HOME ? join(process.env.HOME, '.local', 'bin', 'agy') : '',
+        ]),
+  ];
+  for (const c of candidates) {
+    if (c && existsSync(c)) {
+      cachedAgyCliExe = resolve(c);
+      return cachedAgyCliExe;
+    }
+  }
+  try {
+    const out = execFileSync(isWin ? 'where.exe' : 'which', [isWin ? 'agy.exe' : 'agy'], {
+      encoding: 'utf8',
+      timeout: 2500,
+      windowsHide: true,
+    });
+    for (const line of out.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed && existsSync(trimmed)) {
+        cachedAgyCliExe = resolve(trimmed);
+        return cachedAgyCliExe;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return '';
+}
+
+export async function setNativePluginEnabled({ dirName = '', enabled } = {}) {
+  const cleanDir = String(dirName || '').trim();
+  if (!isSafePluginDirName(cleanDir)) {
+    throw new Error('ERR_INVALID_PLUGIN_DIR: 非法的插件目录名');
+  }
+  if (typeof enabled !== 'boolean') {
+    throw new Error('ERR_INVALID_ENABLED_FLAG: enabled 必须为布尔值');
+  }
+
+  const agyExe = findAgyCliExecutable();
+  if (!agyExe) {
+    throw new Error('ERR_AGY_CLI_NOT_FOUND: 未找到 agy CLI，请确认已安装 Antigravity CLI 并加入 PATH');
+  }
+
+  const subcmd = enabled ? 'enable' : 'disable';
+  try {
+    await execFileAsync(agyExe, ['plugin', subcmd, cleanDir], {
+      encoding: 'utf8',
+      timeout: 15_000,
+      windowsHide: true,
+    });
+    return { ok: true, dir: cleanDir, enabled };
+  } catch (err) {
+    const detail = String(err?.stderr || err?.stdout || err?.message || '未知错误').trim();
+    throw new Error(`ERR_NATIVE_TOGGLE_FAILED: 执行 agy plugin ${subcmd} ${cleanDir} 失败：${detail}`);
+  }
+}
+
+export async function toggleInstalledPluginNative({
+  dir = '',
+  enabled,
+  configDir = '',
+  pluginsDir = '',
+  toggleFn = setNativePluginEnabled,
+} = {}) {
+  const cleanDir = String(dir || '').trim();
+  if (!isSafePluginDirName(cleanDir) || typeof enabled !== 'boolean') {
+    return {
+      statusCode: 400,
+      payload: { ok: false, error: 'ERR_INVALID_PARAMS: 需提供有效插件目录 dir 与布尔值 enabled' },
+    };
+  }
+  const manifestPath = join(resolve(resolvePluginsDir(configDir, pluginsDir), cleanDir), 'plugin.json');
+  if (!existsSync(manifestPath)) {
+    return {
+      statusCode: 404,
+      payload: { ok: false, error: `ERR_PLUGIN_NOT_FOUND: 未在已安装目录中找到插件「${cleanDir}」` },
+    };
+  }
+  let manifest = {};
+  try {
+    manifest = parseJsonc(readFileSync(manifestPath, 'utf8')) || {};
+  } catch {
+    manifest = {};
+  }
+  const manifestName = String(manifest.name || cleanDir).trim() || cleanDir;
+  const isSelf = samePluginName(cleanDir, PLUGIN_ID) || samePluginName(manifestName, PLUGIN_ID);
+  if (isSelf && !enabled) {
+    return {
+      statusCode: 400,
+      payload: { ok: false, error: 'ERR_SELF_DISABLE_BLOCKED: 不能原生禁用 AGY Vault 自身' },
+    };
+  }
+  await toggleFn({ dirName: cleanDir, enabled });
+  return {
+    statusCode: 200,
+    payload: {
+      ok: true,
+      dir: cleanDir,
+      enabled,
+      manifestDisabledWarning: Boolean(enabled && manifest.disabled === true),
+    },
+  };
 }
 
 export function getAntigravityStatus({ controlDir = resolveControlDir() } = {}) {

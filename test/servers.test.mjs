@@ -903,3 +903,161 @@ test('launcher & console servers expose BYOK CRUD, switch-and-restart, plugin sw
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('console server /api/plugins/native-toggle enforces self-guard, single-dir validation, and fast response', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'agy-vault-native-toggle-'));
+  try {
+    const configDir = join(root, 'config');
+    const pluginsDir = join(configDir, 'plugins');
+    const controlDir = join(root, 'control');
+    const vaultDir = join(root, 'vault');
+    mkdirSync(join(pluginsDir, 'demo-plug'), { recursive: true });
+    mkdirSync(join(pluginsDir, 'agy-vault'), { recursive: true });
+    writeFileSync(join(pluginsDir, 'demo-plug', 'plugin.json'), JSON.stringify({ name: 'demo-plug', version: '1.0.0' }));
+    writeFileSync(join(pluginsDir, 'agy-vault', 'plugin.json'), JSON.stringify({ name: 'agy-vault', version: '1.2.1' }));
+    const cfgPath = join(configDir, 'config.json');
+    writeFileSync(cfgPath, JSON.stringify({ plugins: { 'demo-plug': { enabled: true }, 'agy-vault': { enabled: true } } }));
+
+    const toggleCalls = [];
+    let hostStatusCalls = 0;
+    const mockToggle = async ({ dirName, enabled }) => {
+      toggleCalls.push({ dirName, enabled });
+      const cur = JSON.parse(readFileSync(cfgPath, 'utf8'));
+      cur.plugins[dirName] = { ...(cur.plugins[dirName] || {}), enabled };
+      writeFileSync(cfgPath, JSON.stringify(cur));
+      return { ok: true, dir: dirName, enabled };
+    };
+
+    const consoleSrv = await createConsoleServer({
+      listen: false,
+      configDir,
+      pluginsDir,
+      controlDir,
+      vaultDir,
+      token: 'con-nt-tok',
+      hostOps: {
+        getAntigravityStatus: async () => {
+          hostStatusCalls += 1;
+          return { running: false, totalCount: 0, exePath: '' };
+        },
+        setNativePluginEnabled: mockToggle,
+      },
+    });
+
+    const badParam = await consoleSrv.inject({
+      method: 'POST',
+      url: '/api/plugins/native-toggle',
+      headers: { 'x-vault-token': 'con-nt-tok' },
+      body: { dir: 'demo-plug', enabled: 'false' },
+    });
+    assert.equal(badParam.statusCode, 400);
+
+    const traversal = await consoleSrv.inject({
+      method: 'POST',
+      url: '/api/plugins/native-toggle',
+      headers: { 'x-vault-token': 'con-nt-tok' },
+      body: { dir: '../escape', enabled: false },
+    });
+    assert.equal(traversal.statusCode, 400);
+
+    const notFound = await consoleSrv.inject({
+      method: 'POST',
+      url: '/api/plugins/native-toggle',
+      headers: { 'x-vault-token': 'con-nt-tok' },
+      body: { dir: 'does-not-exist', enabled: false },
+    });
+    assert.equal(notFound.statusCode, 404);
+
+    const selfBlock = await consoleSrv.inject({
+      method: 'POST',
+      url: '/api/plugins/native-toggle',
+      headers: { 'x-vault-token': 'con-nt-tok' },
+      body: { dir: 'agy-vault', enabled: false },
+    });
+    assert.equal(selfBlock.statusCode, 400);
+    assert.match(selfBlock.json().error, /ERR_SELF_DISABLE_BLOCKED/);
+
+    const disRes = await consoleSrv.inject({
+      method: 'POST',
+      url: '/api/plugins/native-toggle',
+      headers: { 'x-vault-token': 'con-nt-tok' },
+      body: { dir: 'demo-plug', enabled: false },
+    });
+    assert.equal(disRes.statusCode, 200);
+    assert.equal(disRes.json().enabled, false);
+    assert.equal(hostStatusCalls, 0);
+
+    const enRes = await consoleSrv.inject({
+      method: 'POST',
+      url: '/api/plugins/native-toggle',
+      headers: { 'x-vault-token': 'con-nt-tok' },
+      body: { dir: 'demo-plug', enabled: true },
+    });
+    assert.equal(enRes.statusCode, 200);
+    assert.equal(enRes.json().enabled, true);
+    assert.equal(hostStatusCalls, 0);
+
+    // Launcher server fast toggle + nativePendingRestart flag
+    let launcherHostCalls = 0;
+    const launcher = await createLauncherServer({
+      listen: false,
+      configDir,
+      pluginsDir,
+      controlDir,
+      vaultDir,
+      sideToken: 'side-nt-tok',
+      hostOps: {
+        getAntigravityStatus: async () => {
+          launcherHostCalls += 1;
+          return { running: true, totalCount: 1, exePath: 'C:\\Antigravity.exe' };
+        },
+        probeRunningConsole: async () => null,
+        setNativePluginEnabled: mockToggle,
+      },
+    });
+
+    const lUnauth = await launcher.inject({
+      method: 'POST',
+      url: '/api/plugins/native-toggle',
+      body: { dir: 'demo-plug', enabled: false },
+    });
+    assert.equal(lUnauth.statusCode, 401);
+
+    const lSelfBlock = await launcher.inject({
+      method: 'POST',
+      url: '/api/plugins/native-toggle',
+      headers: { 'x-sidecar-token': 'side-nt-tok' },
+      body: { dir: 'agy-vault', enabled: false },
+    });
+    assert.equal(lSelfBlock.statusCode, 400);
+
+    const lToggle = await launcher.inject({
+      method: 'POST',
+      url: '/api/plugins/native-toggle',
+      headers: { 'x-sidecar-token': 'side-nt-tok' },
+      body: { dir: 'demo-plug', enabled: false },
+    });
+    assert.equal(lToggle.statusCode, 200);
+    assert.equal(lToggle.json().enabled, false);
+    assert.equal(launcherHostCalls, 0);
+
+    const lOverview = await launcher.inject({
+      method: 'GET',
+      url: '/api/overview',
+      headers: { 'x-sidecar-token': 'side-nt-tok' },
+    });
+    assert.equal(lOverview.statusCode, 200);
+    assert.equal(lOverview.json().nativePendingRestart, true);
+
+    assert.deepEqual(toggleCalls, [
+      { dirName: 'demo-plug', enabled: false },
+      { dirName: 'demo-plug', enabled: true },
+      { dirName: 'demo-plug', enabled: false },
+    ]);
+
+    await launcher.close();
+    await consoleSrv.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

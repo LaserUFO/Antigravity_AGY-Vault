@@ -9,6 +9,10 @@
   --surface-dark: #1c1d1f;
   --card-light: #ffffff;
   --card-dark: #25272a;
+  --card-inactive-light: #e7ecf3;
+  --card-inactive-dark: #16171a;
+  --card-inactive-border-light: #c8d1de;
+  --card-inactive-border-dark: #2b2e34;
   --control-light: #e8edf4;
   --control-dark: #32353a;
   --hover-light: #e9edf3;
@@ -35,6 +39,8 @@
   --page: var(--page-light);
   --surface: var(--surface-light);
   --card: var(--card-light);
+  --card-inactive: var(--card-inactive-light);
+  --card-inactive-border: var(--card-inactive-border-light);
   --control: var(--control-light);
   --hover: var(--hover-light);
   --border: var(--border-light);
@@ -51,6 +57,8 @@
     --page: var(--page-dark);
     --surface: var(--surface-dark);
     --card: var(--card-dark);
+    --card-inactive: var(--card-inactive-dark);
+    --card-inactive-border: var(--card-inactive-border-dark);
     --control: var(--control-dark);
     --hover: var(--hover-dark);
     --border: var(--border-dark);
@@ -68,6 +76,8 @@
     --page: light-dark(var(--page-light), var(--page-dark));
     --surface: light-dark(var(--surface-light), var(--surface-dark));
     --card: light-dark(var(--card-light), var(--card-dark));
+    --card-inactive: light-dark(var(--card-inactive-light), var(--card-inactive-dark));
+    --card-inactive-border: light-dark(var(--card-inactive-border-light), var(--card-inactive-border-dark));
     --control: light-dark(var(--control-light), var(--control-dark));
     --hover: light-dark(var(--hover-light), var(--hover-dark));
     --border: light-dark(var(--border-light), var(--border-dark));
@@ -239,7 +249,8 @@ body {
 }
 
 button, input, select, textarea { font: inherit; }
-button {
+button,
+a:where(.btn-primary, .btn-control, .btn-secondary, .btn-ghost, .btn-warn, .btn-danger-soft, .btn-danger, .icon-btn) {
   cursor: pointer;
   border-radius: 7px;
   border: 1px solid transparent;
@@ -251,14 +262,21 @@ button {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  text-decoration: none;
+  vertical-align: middle;
   transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+button:focus-visible,
+a:where(.btn-primary, .btn-control, .btn-secondary, .btn-ghost, .btn-warn, .btn-danger-soft, .btn-danger, .icon-btn):focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-button:active { transform: scale(0.985); }
+button:active,
+a:where(.btn-primary, .btn-control, .btn-secondary, .btn-ghost, .btn-warn, .btn-danger-soft, .btn-danger, .icon-btn):active {
+  transform: scale(0.985);
+}
 
 .btn-primary {
   background: color-mix(in srgb, var(--accent) 18%, var(--control));
@@ -353,6 +371,32 @@ input[type="checkbox"] {
 
 .slot-card { display: flex; flex-direction: column; gap: 8px; }
 .slot-card.has-conflict { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); }
+.slot-card.is-inactive {
+  background: var(--card-inactive);
+  border-color: var(--card-inactive-border);
+}
+.slot-card.is-inactive:hover { border-color: var(--border); }
+.slot-card.is-inactive .slot-title { color: var(--label); }
+.slot-card.is-inactive .status-chip {
+  background: color-mix(in srgb, var(--control) 72%, var(--card-inactive));
+  border: 1px solid var(--sep);
+  color: var(--muted);
+}
+.slot-card.is-inactive .badge {
+  background: color-mix(in srgb, var(--control) 65%, var(--card-inactive));
+  color: var(--muted);
+}
+.slot-card.is-inactive .badge.accent { color: var(--accent); }
+.slot-card.is-inactive .badge.warn { color: var(--warn); }
+.slot-card.is-inactive .badge.danger { color: var(--danger); }
+.slot-card.is-inactive .variant-row {
+  background: color-mix(in srgb, var(--surface) 58%, var(--card-inactive));
+  border-color: var(--sep);
+}
+.slot-card.is-inactive .variant-row:hover {
+  background: var(--hover);
+  border-color: var(--border);
+}
 .slot-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .slot-title-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .slot-title { margin: 0; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -406,6 +450,15 @@ input[type="checkbox"] {
   border: 1px solid transparent;
 }
 .variant-row:hover { background: var(--hover); border-color: var(--border); }
+.variant-row .input-row { flex: none; }
+.variant-row :is(.btn-secondary, .btn-control) {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.variant-row :is(.btn-secondary, .btn-control):hover {
+  background: var(--hover);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
 .variant-info { min-width: 0; flex: 1; }
 .variant-label { font-weight: 550; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .variant-sub { font-size: 11px; color: var(--muted); }
@@ -1084,5 +1137,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); overflow: hidden; overscroll-
 .toast-card.warn { border-left: 3px solid var(--warn); }
 
 @media (prefers-reduced-motion: reduce) {
-  .topbar, .toast-card, button { transition: none; }
+  .topbar,
+  .toast-card,
+  button,
+  a:where(.btn-primary, .btn-control, .btn-secondary, .btn-ghost, .btn-warn, .btn-danger-soft, .btn-danger, .icon-btn) {
+    transition: none;
+  }
 }

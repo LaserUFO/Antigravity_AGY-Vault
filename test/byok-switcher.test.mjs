@@ -151,6 +151,8 @@ describe('byok-switcher integrated engine & persistence', () => {
     const toAccount = await switcher.switchTarget({ mode: 'account' });
     assert.equal(toAccount.mode, 'account');
     assert.ok(toAccount.autoArchivedSlot);
+    assert.equal(toAccount.autoArchivedSlot.label, '自动归档 Key');
+    assert.equal(toAccount.autoArchivedSlot.label.includes(toAccount.autoArchivedSlot.masked), false);
     assert.equal(toAccount.state.activeMode, 'account');
     assert.equal(toAccount.state.slotCount, 1);
     assert.equal(toAccount.state.pendingRestart, true);
@@ -209,6 +211,11 @@ describe('byok-switcher integrated engine & persistence', () => {
     assert.equal(del2.state.isUnmanagedActive, true);
     assert.equal(store._map.has(slotIdToTarget(r2.slotId)), false);
     assert.equal(store._map.get(BYOK_ACTIVE_CRED_TARGET).blob.toString('utf8'), secret2);
+
+    const cap = await switcher.captureActiveKey();
+    assert.equal(cap.alreadyArchived, false);
+    assert.equal(cap.slot.label, '已绑定 Key');
+    assert.equal(cap.slot.label.includes(cap.slot.masked), false);
   });
 
   it('migrates legacy agy-byok-switcher byok-meta.json non-destructively into vaultDir', () => {

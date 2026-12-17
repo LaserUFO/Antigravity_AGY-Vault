@@ -13,6 +13,8 @@ import {
   openFolderInExplorer,
   probeRunningConsole,
   readLastRestartStatus,
+  setNativePluginEnabled,
+  toggleInstalledPluginNative,
 } from '../core/host-process.mjs';
 import { getFullVaultState } from '../core/vault-store.mjs';
 import { PLUGIN_ID, PLUGIN_VERSION, SIDECAR_URI } from '../shared/constants.mjs';
@@ -104,6 +106,7 @@ export async function createLauncherServer(options = {}) {
       ((opts) => launchStandaloneFromSidecar({ controlDir, pluginRoot: REPO_ROOT, ...opts })),
     openFolderInExplorer: options.hostOps?.openFolderInExplorer || openFolderInExplorer,
     readLastRestartStatus: options.hostOps?.readLastRestartStatus || (() => readLastRestartStatus(controlDir)),
+    setNativePluginEnabled: options.hostOps?.setNativePluginEnabled || setNativePluginEnabled,
     dispatchRestartJob:
       options.hostOps?.dispatchRestartJob ||
       ((opts) => dispatchRestartJob({ controlDir, vaultDir, configDir, pluginsDir, pluginRoot: REPO_ROOT, ...opts })),
@@ -123,6 +126,7 @@ export async function createLauncherServer(options = {}) {
 
   let byokStateCache = null;
   let byokStateCacheAt = 0;
+  let nativeToggleDirtyAtMs = 0;
   const BYOK_CACHE_TTL_MS = 1500;
   function invalidateByokCache() {
     byokStateCache = null;
@@ -220,6 +224,15 @@ export async function createLauncherServer(options = {}) {
         })),
         hostStatus,
         lastRestart: hostOps.readLastRestartStatus(),
+        nativePendingRestart: (() => {
+          if (!nativeToggleDirtyAtMs || !hostStatus?.running) return false;
+          const lr = hostOps.readLastRestartStatus();
+          if (lr?.phase === 'done' && lr?.ok && lr?.completedAt && Date.parse(lr.completedAt) > nativeToggleDirtyAtMs) {
+            nativeToggleDirtyAtMs = 0;
+            return false;
+          }
+          return true;
+        })(),
         consoleRunning: Boolean(runningConsole),
         consoleUrl: runningConsole ? `${runningConsole.origin}/?token=${encodeURIComponent(runningConsole.token)}` : '',
       });
@@ -283,6 +296,20 @@ export async function createLauncherServer(options = {}) {
         switcher: byokSwitcher,
       });
       sendJson(res, 200, out);
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/plugins/native-toggle') {
+      const body = await readJsonBody(req);
+      const out = await toggleInstalledPluginNative({
+        dir: body.dir,
+        enabled: body.enabled,
+        configDir,
+        pluginsDir,
+        toggleFn: hostOps.setNativePluginEnabled,
+      });
+      if (out.statusCode === 200) nativeToggleDirtyAtMs = Date.now();
+      sendJson(res, out.statusCode, out.payload);
       return;
     }
 

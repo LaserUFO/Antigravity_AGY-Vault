@@ -28,8 +28,10 @@ import {
   pickFolderNativeWindows,
   readLastRestartStatus,
   sanitizeConsoleTab,
+  setNativePluginEnabled,
   startAntigravity,
   stopAntigravity,
+  toggleInstalledPluginNative,
 } from '../core/host-process.mjs';
 import {
   analyzeMemoryLive,
@@ -144,6 +146,7 @@ export async function createConsoleServer(options = {}) {
     createDesktopShortcut:
       options.hostOps?.createDesktopShortcut || (() => createDesktopShortcut({ controlDir, pluginRoot: REPO_ROOT })),
     readLastRestartStatus: options.hostOps?.readLastRestartStatus || (() => readLastRestartStatus(controlDir)),
+    setNativePluginEnabled: options.hostOps?.setNativePluginEnabled || setNativePluginEnabled,
     dispatchRestartJob:
       options.hostOps?.dispatchRestartJob ||
       ((opts) =>
@@ -824,6 +827,18 @@ export async function createConsoleServer(options = {}) {
             ...storeOpts,
           });
           sendJson(res, 200, { ...result, state: await buildFullPayload() });
+          return;
+        }
+
+        if (pathname === '/api/plugins/native-toggle') {
+          const out = await toggleInstalledPluginNative({
+            dir: body.dir,
+            enabled: body.enabled,
+            configDir,
+            pluginsDir,
+            toggleFn: hostOps.setNativePluginEnabled,
+          });
+          sendJson(res, out.statusCode, out.payload);
           return;
         }
 

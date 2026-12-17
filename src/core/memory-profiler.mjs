@@ -38,6 +38,50 @@ const RECENT_WRITE_GUARD_MS = 60 * 1000;
 const START_TIME_MATCH_WINDOW_MS = 15 * 1000;
 const HINT_START_VERIFY_WINDOW_MS = 90 * 1000;
 const GENERIC_ENTRY_SCRIPTS = new Set(['main.mjs', 'main.js', 'index.mjs', 'index.js', 'server.mjs', 'server.js']);
+const GENERIC_MCP_ARG_TOKENS = new Set([
+  ...GENERIC_ENTRY_SCRIPTS,
+  'run',
+  'start',
+  'serve',
+  'stdio',
+  'mcp',
+  'node',
+  'npx',
+  'uv',
+  'uvx',
+  'python',
+  'python3',
+  'cmd',
+  'cmd.exe',
+  '/c',
+  'yes',
+  'y',
+]);
+const GENERIC_MCP_COMMANDS = new Set([
+  'node',
+  'node.exe',
+  'npx',
+  'npx.cmd',
+  'npm',
+  'npm.cmd',
+  'uv',
+  'uv.exe',
+  'uvx',
+  'uvx.exe',
+  'python',
+  'python.exe',
+  'python3',
+  'python3.exe',
+  'cmd',
+  'cmd.exe',
+  'powershell',
+  'powershell.exe',
+  'pwsh',
+  'pwsh.exe',
+  'bash',
+  'sh',
+]);
+const ACRONYM_WORDS = new Set(['mcp', 'cdp', 'api', 'sdk', 'cli', 'ui', 'ai', 'ide', 'dom', 'url', 'http', 'https', 'sql', 'pdf', 'svg']);
 const NON_SIDECAR_HOST_EXES = new Set([
   'msedge.exe',
   'chrome.exe',
@@ -64,6 +108,52 @@ export const MEMORY_CATEGORIES = Object.freeze([
 
 function normLowerPath(p) {
   return String(p || '').replace(/\\/g, '/').toLowerCase();
+}
+
+function formatBundledDisplayName(pkgName) {
+  const raw = String(pkgName || '').trim();
+  if (!raw) return '宿主内置组件';
+  if (raw.startsWith('@')) return raw;
+  return raw
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((w) => {
+      const low = w.toLowerCase();
+      if (ACRONYM_WORDS.has(low)) return low.toUpperCase();
+      if (low === 'devtools') return 'DevTools';
+      return low.charAt(0).toUpperCase() + low.slice(1);
+    })
+    .join(' ');
+}
+
+function detectHostBundledComponent(lowerCmd) {
+  if (!lowerCmd) return null;
+  if (!lowerCmd.includes('antigravity') && !lowerCmd.includes('agy-node.cmd')) return null;
+  const nmMatch = /\/resources\/(app\.asar\.unpacked|app)\/node_modules\/((?:@[^/\s"']+\/)?[^/\s"']+)/i.exec(lowerCmd);
+  if (nmMatch) {
+    const baseDir = nmMatch[1];
+    const pkg = nmMatch[2];
+    return {
+      kind: 'builtin-mcp',
+      key: `__host_bundled:${pkg}`,
+      pkgName: pkg,
+      displayName: formatBundledDisplayName(pkg),
+      subLabel: `${baseDir}/node_modules/${pkg}`,
+    };
+  }
+  const resMatch = /\/resources\/(app\.asar\.unpacked|app)\/([^/\s"']+)/i.exec(lowerCmd);
+  if (resMatch && resMatch[2] !== 'node_modules') {
+    const baseDir = resMatch[1];
+    const entry = resMatch[2];
+    return {
+      kind: 'builtin-mcp',
+      key: `__host_bundled:${entry}`,
+      pkgName: entry,
+      displayName: formatBundledDisplayName(entry.replace(/\.[a-z0-9]+$/i, '')),
+      subLabel: `${baseDir}/${entry}`,
+    };
+  }
+  return null;
 }
 
 function readTailText(filePath, maxBytes = MAX_LOG_TAIL_BYTES) {
@@ -483,9 +573,10 @@ $freeBytes = ([int64]$os.FreePhysicalMemory) * 1024
   };
 }
 
-function buildKnownPluginMatcher(allKnownPlugins) {
+function buildKnownPluginMatcher(allKnownPlugins, userMcpServers = []) {
   const mcpNeedles = [];
   const uniqueSidecarNeedles = [];
+  const userMcpNeedles = [];
   // Count distinct owning plugins (not individual sidecars) so multi-sidecar plugins sharing e.g. `dist/server.cjs` still match uniquely.
   const sidecarArgPlugins = new Map();
 
@@ -529,7 +620,26 @@ function buildKnownPluginMatcher(allKnownPlugins) {
     }
   }
 
-  return { mcpNeedles, uniqueSidecarNeedles };
+  for (const mcp of userMcpServers || []) {
+    if (!mcp?.isStdio || !mcp?.key) continue;
+    let added = false;
+    for (const rawArg of mcp.args || []) {
+      const normArg = normLowerPath(rawArg).trim();
+      if (!normArg || normArg.startsWith('-') || GENERIC_MCP_ARG_TOKENS.has(normArg)) continue;
+      if (normArg.length < 3 && !normArg.includes('/') && !normArg.includes('.')) continue;
+      userMcpNeedles.push({ needle: normArg, serverKey: mcp.key });
+      added = true;
+    }
+    if (!added && mcp.command) {
+      const normCmd = normLowerPath(mcp.command).trim();
+      const baseCmd = normCmd.split('/').pop() || normCmd;
+      if (normCmd && !GENERIC_MCP_COMMANDS.has(baseCmd)) {
+        userMcpNeedles.push({ needle: normCmd, serverKey: mcp.key });
+      }
+    }
+  }
+
+  return { mcpNeedles, uniqueSidecarNeedles, userMcpNeedles };
 }
 
 function isInteractiveToolProcess(procOrCmd, explicitName = '') {
@@ -570,6 +680,10 @@ function isSidecarOrMcpCommand(procOrCmd, matcher) {
   for (const item of matcher.uniqueSidecarNeedles) {
     if (lower.includes(item.needle)) return true;
   }
+  for (const item of matcher.userMcpNeedles || []) {
+    if (lower.includes(item.needle)) return true;
+  }
+  if (detectHostBundledComponent(lower)) return true;
   if (/\/\.gemini\/(?:config\/plugins|antigravity\/builtin\/plugins)\//i.test(lower)) return true;
   return false;
 }
@@ -655,6 +769,7 @@ export function analyzeMemorySnapshot({
   sidecarInventory = { sidecarDataDir: '', folders: [], hints: { byPid: new Map(), byPort: new Map(), startEvents: [] } },
   activePlugins = [],
   builtinPlugins = [],
+  userMcpServers = [],
   vaultSlotKeys = [],
   vaultOriginalDirs = [],
   selfPid = process.pid,
@@ -700,7 +815,7 @@ export function analyzeMemorySnapshot({
   }
   const selfProc = procByPid.get(selfPid) || processes.find((p) => selfConsolePids.has(p.pid)) || null;
 
-  const matcher = buildKnownPluginMatcher(allKnownPlugins);
+  const matcher = buildKnownPluginMatcher(allKnownPlugins, userMcpServers);
   const hints = sidecarInventory?.hints || { byPid: new Map(), byPort: new Map(), startEvents: [] };
 
   // 2. Identify main Electron host processes and active language_server.exe
@@ -887,6 +1002,36 @@ export function analyzeMemorySnapshot({
           }
         }
         if (hit) break;
+        const bundled = detectHostBundledComponent(lowerCmd);
+        if (bundled) {
+          hit = {
+            pluginDir: bundled.key,
+            sidecarFolder: '',
+            confidence: 'high',
+            method: 'host-bundled-mcp',
+            virtualMeta: bundled,
+          };
+          break;
+        }
+        for (const um of matcher.userMcpNeedles || []) {
+          if (lowerCmd.includes(um.needle)) {
+            hit = {
+              pluginDir: `__user_mcp:${um.serverKey}`,
+              sidecarFolder: '',
+              confidence: 'high',
+              method: 'user-mcp-cmdline',
+              virtualMeta: {
+                kind: 'user-mcp',
+                key: `__user_mcp:${um.serverKey}`,
+                pkgName: um.serverKey,
+                displayName: um.serverKey,
+                subLabel: `mcp_config.json · ${um.serverKey}`,
+              },
+            };
+            break;
+          }
+        }
+        if (hit) break;
       }
     }
 
@@ -894,6 +1039,8 @@ export function analyzeMemorySnapshot({
       grp.attribution = hit;
       const isSidecarHit =
         hit.method !== 'mcp-cmdline-match' &&
+        hit.method !== 'host-bundled-mcp' &&
+        hit.method !== 'user-mcp-cmdline' &&
         (hit.method !== 'cmdline-path-match' ||
           orderedMembers.some((m) => /sidecar_sdk|register_loader\.js|agy-node\.cmd|\/sidecars\//i.test(normLowerPath(m.cmd))));
       if (grp.isActive && hit.pluginDir && isSidecarHit) {
@@ -942,6 +1089,13 @@ export function analyzeMemorySnapshot({
         sidecarFolder: '',
         confidence: 'low',
         method: 'unattributed',
+        virtualMeta: {
+          kind: 'unattributed',
+          key: `__unattributed_${grp.serverPid}`,
+          pkgName: `PID ${grp.serverPid}`,
+          displayName: `未归属进程 (PID ${grp.serverPid})`,
+          subLabel: `PID ${grp.serverPid}`,
+        },
       };
     }
   }
@@ -957,7 +1111,7 @@ export function analyzeMemorySnapshot({
       pluginLookupByDir.get(grp.attribution.pluginDir.toLowerCase()) ||
       pluginLookupBySlot.get(grp.attribution.pluginDir.toLowerCase()) ||
       null;
-    const ownerLabel = plgMeta?.displayName || grp.attribution.pluginDir;
+    const ownerLabel = plgMeta?.displayName || grp.attribution.virtualMeta?.displayName || grp.attribution.pluginDir;
     for (const m of grp.members) {
       classifiedRows.push({
         pid: m.pid,
@@ -1240,7 +1394,7 @@ export function analyzeMemorySnapshot({
     if (od) vaultKeySet.add(String(od).toLowerCase());
   }
   for (const grp of pluginGroups) {
-    if (grp.attribution?.pluginDir && !grp.attribution.pluginDir.startsWith('__unattributed_')) {
+    if (grp.attribution?.pluginDir && !grp.attribution.pluginDir.startsWith('__')) {
       const k = grp.attribution.pluginDir.toLowerCase();
       if (!disabledInstalledKeySet.has(k)) activeKeySet.add(k);
     }
@@ -1300,30 +1454,33 @@ export function analyzeMemorySnapshot({
 
   // 8. Build combined per-plugin rows
   const pluginEntryMap = new Map();
-  function ensurePluginRow(pluginKey, plgMeta = null) {
+  function ensurePluginRow(pluginKey, plgMeta = null, virtualMeta = null) {
     const low = pluginKey.toLowerCase();
     if (pluginEntryMap.has(low)) return pluginEntryMap.get(low);
-    const sidecarFolderEntry =
-      sidecarFolderByKey.get(low) ||
-      (plgMeta?.slotKey ? sidecarFolderByKey.get(plgMeta.slotKey.toLowerCase()) : null) ||
-      null;
+    const sidecarFolderEntry = plgMeta
+      ? sidecarFolderByKey.get(low) ||
+        (plgMeta?.slotKey ? sidecarFolderByKey.get(plgMeta.slotKey.toLowerCase()) : null) ||
+        null
+      : null;
     const rulesTokens = plgMeta?.capabilities?.rulesEstimatedTokens || 0;
     const skillMetaTokens = plgMeta?.capabilities?.skillsMetaEstimatedTokens || 0;
     const enhancementKinds = plgMeta?.capabilities?.hostEnhancementKind || [];
     const hasCdpEnhancement = enhancementKinds.includes('cdp');
     const hasAsarEnhancement = enhancementKinds.includes('app-asar');
+    const vKind = !plgMeta && virtualMeta?.kind ? virtualMeta.kind : '';
 
     const row = {
       pluginKey,
-      dir: plgMeta?.dir || pluginKey,
-      slotKey: plgMeta?.slotKey || pluginKey,
-      displayName: plgMeta?.displayName || pluginKey,
+      dir: plgMeta?.dir || virtualMeta?.pkgName || pluginKey,
+      slotKey: plgMeta?.slotKey || virtualMeta?.pkgName || pluginKey,
+      displayName: plgMeta?.displayName || virtualMeta?.displayName || pluginKey,
+      subLabel: !plgMeta && virtualMeta?.subLabel ? virtualMeta.subLabel : '',
       version: plgMeta?.version || '',
-      origin: plgMeta?.origin || 'unattributed',
-      isBuiltin: Boolean(plgMeta?.isBuiltin),
+      origin: plgMeta?.origin || vKind || 'unattributed',
+      isBuiltin: Boolean(plgMeta?.isBuiltin || vKind === 'builtin-mcp'),
       isSelf: Boolean(plgMeta?.isSelf),
       isInstalled: Boolean(plgMeta && !plgMeta.isBuiltin),
-      hostEnabled: plgMeta ? Boolean(plgMeta.hostEnabled) : false,
+      hostEnabled: plgMeta ? Boolean(plgMeta.hostEnabled) : vKind === 'builtin-mcp' || vKind === 'user-mcp',
       canParkInVault: Boolean(plgMeta && !plgMeta.isBuiltin && !plgMeta.isSelf),
       badges: plgMeta?.capabilities?.badges || [],
       hasCdpEnhancement,
@@ -1361,7 +1518,7 @@ export function analyzeMemorySnapshot({
     const key = grp.attribution.pluginDir;
     const plgMeta =
       pluginLookupByDir.get(key.toLowerCase()) || pluginLookupBySlot.get(key.toLowerCase()) || null;
-    const row = ensurePluginRow(plgMeta?.dir || key, plgMeta);
+    const row = ensurePluginRow(plgMeta?.dir || key, plgMeta, grp.attribution.virtualMeta || null);
     if (grp.attribution.method && !row.attributionMethods.includes(grp.attribution.method)) {
       row.attributionMethods.push(grp.attribution.method);
     }
@@ -1663,6 +1820,7 @@ export async function analyzeMemoryLive({
     sidecarInventory,
     activePlugins: activeScan.installed || [],
     builtinPlugins: builtinScan.installed || [],
+    userMcpServers: activeScan.userMcpServerDefs || [],
     vaultSlotKeys,
     vaultOriginalDirs,
     selfPid,

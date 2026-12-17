@@ -28,7 +28,7 @@
       <div class="brand-group">
         <svg class="icon brand-icon" aria-hidden="true"><use href="#ic-vault"/></svg>
         <h1>AGY Vault</h1>
-        <span class="version-tag" id="vaultPathBanner">v1.2.1</span>
+        <span class="version-tag" id="vaultPathBanner">v1.2.2</span>
       </div>
 
       <div class="host-controls">
@@ -78,6 +78,10 @@
           <button type="button" class="filter-pill" data-filter="conflict">有冲突</button>
         </div>
         <button id="quickSnapshotAllBtn" type="button" class="btn-control btn-sm">全部快照</button>
+      </div>
+      <div id="slotsPendingRestartBanner" class="inline-alert" style="margin-bottom:12px" hidden>
+        <span>原生插件启用/禁用配置已写入，重启 Antigravity 后生效（可继续批量切换后一次重启）。</span>
+        <button id="slotsRestartNowBtn" type="button" class="btn-primary btn-sm"><svg class="icon" aria-hidden="true"><use href="#ic-restart"/></svg> 立即重启生效</button>
       </div>
       <div id="slotsContainer" class="slots-grid"></div>
     </section>

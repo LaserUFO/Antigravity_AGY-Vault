@@ -22,6 +22,8 @@ let byokData = null;
 let byokBusy = false;
 let pendingByokIntent = null;
 let lastRestartShownId = '';
+let launcherHostRunning = true;
+let pluginPendingRestart = false;
 
 function showBanner(msg, kind = 'ok') {
   const el = document.getElementById('actionBanner');
@@ -114,6 +116,11 @@ async function loadOverview() {
       btnOnlyLabel.textContent = data.consoleRunning ? '聚焦已运行的维护台' : '打开网页维护台';
     }
 
+    launcherHostRunning = Boolean(data.hostStatus?.running);
+    pluginPendingRestart = Boolean(data.nativePendingRestart);
+    const plugPendEl = document.getElementById('pluginPendingRow');
+    if (plugPendEl) plugPendEl.hidden = !pluginPendingRestart;
+
     if (!data.slots || data.slots.length === 0) {
       listEl.innerHTML = '<div class="empty-msg">未发现本地插件或离线变体</div>';
       return;
@@ -121,15 +128,27 @@ async function loadOverview() {
 
     listEl.innerHTML = data.slots
       .map((slot) => {
-        const ver = slot.primaryActive?.version ? `v${esc(slot.primaryActive.version)}` : '仅离线';
-        const dotCls = slot.hasConflict ? 'conflict' : slot.primaryActive ? '' : 'offline';
+        const act = slot.primaryActive;
+        const isSingleActive = slot.activeCount === 1 && Boolean(act);
+        const isHostDisabled = Boolean(isSingleActive && act.hostEnabled === false);
+        const isInactive = !act || isHostDisabled;
+        const verLabel = act?.version ? `v${esc(act.version)}` : '';
+        const ver = !act ? '仅离线' : isHostDisabled ? '已禁用' : verLabel;
+        const dotCls = slot.activeCount > 1 ? 'conflict' : isInactive ? 'offline' : slot.hasConflict ? 'conflict' : '';
         const tags = [];
         if (slot.hasConflict) tags.push('<span class="mini-tag danger">冲突</span>');
         if (slot.offlineVariantCount > 0) tags.push(`<span class="mini-tag accent">+${slot.offlineVariantCount} 变体</span>`);
-        tags.push(`<span class="mini-tag">${ver}</span>`);
-        const subTitle = slot.primaryActive?.dir ? `目录: ${slot.primaryActive.dir}` : `槽位: ${slot.slotKey}`;
+        tags.push(`<span class="mini-tag" data-slot-ver="${esc(verLabel)}">${ver}</span>`);
+        if (isSingleActive && !slot.isSelf) {
+          const nextEnabled = isHostDisabled ? 'true' : 'false';
+          const toggleLabel = `${isHostDisabled ? '原生启用' : '原生禁用'} ${slot.displayName}`;
+          tags.push(
+            `<button type="button" class="mini-switch" role="switch" aria-checked="${isHostDisabled ? 'false' : 'true'}" aria-label="${esc(toggleLabel)}" title="${esc(toggleLabel)}" data-native-toggle="${esc(act.dir)}" data-next-enabled="${nextEnabled}" data-has-conflict="${slot.hasConflict ? '1' : '0'}" data-display-name="${esc(slot.displayName)}"></button>`,
+          );
+        }
+        const subTitle = act?.dir ? `目录: ${act.dir}${isHostDisabled ? ' (已禁用)' : ''}` : `槽位: ${slot.slotKey}`;
         return `
-          <div class="slot-item" title="${esc(`${slot.displayName} (${subTitle})`)}">
+          <div class="slot-item${isInactive ? ' is-inactive' : ''}" title="${esc(`${slot.displayName} (${subTitle})`)}">
             <span class="slot-main">
               <span class="slot-dot ${dotCls}" aria-hidden="true"></span>
               <span class="slot-name">${esc(slot.displayName)}</span>
@@ -147,7 +166,7 @@ async function loadOverview() {
 
 function setByokBusy(next) {
   byokBusy = next;
-  const ids = ['byokRestartNowBtn', 'byokCaptureQuickBtn', 'refreshBtn'];
+  const ids = ['byokRestartNowBtn', 'pluginRestartNowBtn', 'byokCaptureQuickBtn', 'refreshBtn'];
   for (const id of ids) {
     const el = document.getElementById(id);
     if (el) el.disabled = next;
@@ -400,6 +419,69 @@ document.getElementById('refreshBtn').addEventListener('click', () => {
   showBanner('');
   loadOverview();
   loadByokQuickState(true);
+});
+
+document.getElementById('pluginRestartNowBtn')?.addEventListener('click', () => {
+  openByokConfirm({
+    mode: 'restart_only',
+    title: '立即重启 Antigravity 使插件启停生效？',
+    desc: '原生插件配置已写入，将关闭并重新拉起 Antigravity 以应用全部启停变更。',
+    allowCredOnly: false,
+  });
+});
+
+document.getElementById('slotList')?.addEventListener('click', async (e) => {
+  const sw = e.target.closest('[data-native-toggle]');
+  if (!sw || sw.disabled) return;
+  const dir = sw.dataset.nativeToggle || '';
+  const enabled = sw.dataset.nextEnabled === 'true';
+  if (!dir) return;
+  sw.disabled = true;
+  try {
+    const res = await apiFetch('/api/plugins/native-toggle', {
+      method: 'POST',
+      body: JSON.stringify({ dir, enabled }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || '切换失败');
+
+    // Instant in-place DOM update (zero full-overview reload stall)
+    const row = sw.closest('.slot-item');
+    const hasConflict = sw.dataset.hasConflict === '1';
+    const displayName = sw.dataset.displayName || dir;
+    sw.setAttribute('aria-checked', enabled ? 'true' : 'false');
+    sw.dataset.nextEnabled = enabled ? 'false' : 'true';
+    const nextLbl = `${enabled ? '原生禁用' : '原生启用'} ${displayName}`;
+    sw.setAttribute('aria-label', nextLbl);
+    sw.title = nextLbl;
+    if (row) {
+      row.classList.toggle('is-inactive', !enabled);
+      row.title = `${displayName} (目录: ${dir}${enabled ? '' : ' (已禁用)'})`;
+      const dotEl = row.querySelector('.slot-dot');
+      if (dotEl) {
+        dotEl.className = `slot-dot ${!enabled ? 'offline' : hasConflict ? 'conflict' : ''}`;
+      }
+      const verEl = row.querySelector('[data-slot-ver]');
+      if (verEl) {
+        verEl.textContent = enabled ? verEl.dataset.slotVer || '' : '已禁用';
+      }
+    }
+    if (launcherHostRunning) {
+      pluginPendingRestart = true;
+      const pendEl = document.getElementById('pluginPendingRow');
+      if (pendEl) pendEl.hidden = false;
+    }
+    if (data.manifestDisabledWarning) {
+      showBanner(`已启用「${dir}」，但 plugin.json 仍含 disabled: true。`, 'warn');
+    } else {
+      const hint = launcherHostRunning ? '，重启后生效' : '';
+      showBanner(`${enabled ? '已写入原生启用' : '已写入原生禁用'}「${dir}」${hint}。`, 'ok');
+    }
+  } catch (err) {
+    showBanner(`切换失败：${err.message}`, 'error');
+  } finally {
+    sw.disabled = false;
+  }
 });
 
 document.getElementById('byokRestartNowBtn')?.addEventListener('click', () => {

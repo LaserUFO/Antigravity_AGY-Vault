@@ -605,3 +605,131 @@ test('memory profiler attributes multi-sidecar plugins sharing dist/server.cjs o
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('memory profiler attributes host-bundled MCP (app.asar.unpacked) and user global mcp_config.json without polluting sidecar_data', () => {
+  const root = mkdtempSync(join(tmpdir(), 'agy-vault-mem-bundled-'));
+  try {
+    const configDir = join(root, 'config');
+    const pluginsDir = join(configDir, 'plugins');
+    const sidecarDataDir = join(root, 'sidecar_data');
+    mkdirSync(pluginsDir, { recursive: true });
+    mkdirSync(sidecarDataDir, { recursive: true });
+
+    writeFileSync(
+      join(configDir, 'mcp_config.json'),
+      JSON.stringify({
+        mcpServers: {
+          custom_fs: {
+            command: 'node',
+            args: ['C:\\Tools\\custom-fs-mcp\\dist\\entry.js', '--stdio'],
+            env: { SUPER_SECRET_TOKEN: 'TEST_NEVER_EXPOSED_TOKEN' },
+          },
+          remote_only: {
+            serverUrl: 'https://example.invalid/mcp',
+          },
+        },
+      }),
+      'utf8',
+    );
+
+    const activeScan = scanActivePlugins({ configDir, pluginsDir });
+    assert.equal(activeScan.userMcpServerDefs.length, 1);
+    assert.equal(activeScan.userMcpServerDefs[0].key, 'custom_fs');
+    assert.equal('env' in activeScan.userMcpServerDefs[0], false);
+
+    const nowMs = Date.now();
+    const MB = 1024 * 1024;
+    const processes = [
+      { pid: 100, ppid: 1, name: 'Antigravity.exe', exe: 'Antigravity.exe', cmd: '"Antigravity.exe"', privateBytes: 100 * MB, workingSetBytes: 180 * MB, cpuSec: 5, startedMs: nowMs - 5000 },
+      { pid: 200, ppid: 100, name: 'language_server.exe', exe: 'C:\\Programs\\antigravity\\resources\\bin\\language_server.exe', cmd: 'language_server.exe --standalone --override_ide_name antigravity', privateBytes: 500 * MB, workingSetBytes: 550 * MB, cpuSec: 12, startedMs: nowMs - 4000 },
+
+      // Host-bundled chrome-devtools-mcp launched by language_server via agy-node.cmd
+      {
+        pid: 16980,
+        ppid: 200,
+        name: 'cmd.exe',
+        exe: 'cmd.exe',
+        cmd: 'C:\\WINDOWS\\system32\\cmd.exe /c ""C:\\Users\\alice\\AppData\\Roaming\\Antigravity\\bin\\agy-node.cmd" C:\\Users\\alice\\AppData\\Local\\Programs\\antigravity\\resources\\app.asar.unpacked\\node_modules\\chrome-devtools-mcp\\build\\src\\bin\\chrome-devtools-mcp.js --no-usage-statistics --autoConnect"',
+        privateBytes: 5 * MB,
+        workingSetBytes: 7 * MB,
+        cpuSec: 0.1,
+        startedMs: nowMs - 3000,
+      },
+      {
+        pid: 45396,
+        ppid: 16980,
+        name: 'Antigravity.exe',
+        exe: 'Antigravity.exe',
+        cmd: '"C:\\Users\\alice\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe"  C:\\Users\\alice\\AppData\\Local\\Programs\\antigravity\\resources\\app.asar.unpacked\\node_modules\\chrome-devtools-mcp\\build\\src\\bin\\chrome-devtools-mcp.js --no-usage-statistics --autoConnect',
+        privateBytes: 96 * MB,
+        workingSetBytes: 110 * MB,
+        cpuSec: 0.8,
+        startedMs: nowMs - 3000,
+      },
+
+      // User-configured global stdio MCP server
+      {
+        pid: 51001,
+        ppid: 200,
+        name: 'node.exe',
+        exe: 'node.exe',
+        cmd: 'node C:\\Tools\\custom-fs-mcp\\dist\\entry.js --stdio',
+        privateBytes: 24 * MB,
+        workingSetBytes: 42 * MB,
+        cpuSec: 0.3,
+        startedMs: nowMs - 2500,
+      },
+
+      // Truly unknown agy-node sidecar with no metadata -> readable fallback label
+      {
+        pid: 62001,
+        ppid: 200,
+        name: 'Antigravity.exe',
+        exe: 'Antigravity.exe',
+        cmd: '"Antigravity.exe" --import=file:///.../sidecar_sdk/register_loader.js unknown_mystery_entry.mjs',
+        privateBytes: 15 * MB,
+        workingSetBytes: 25 * MB,
+        cpuSec: 0.1,
+        startedMs: nowMs - 2000,
+      },
+    ];
+
+    const snap = analyzeMemorySnapshot({
+      osMemory: { totalBytes: 64 * 1024 * MB, freeBytes: 40 * 1024 * MB },
+      processes,
+      listeningPortsByPid: new Map(),
+      sidecarInventory: collectSidecarDataInventory(sidecarDataDir),
+      activePlugins: activeScan.installed,
+      builtinPlugins: [],
+      userMcpServers: activeScan.userMcpServerDefs,
+      selfPid: 99999,
+      nowMs,
+    });
+
+    const devtoolsRow = snap.plugins.find((p) => p.origin === 'builtin-mcp');
+    assert.ok(devtoolsRow);
+    assert.equal(devtoolsRow.displayName, 'Chrome DevTools MCP');
+    assert.equal(devtoolsRow.dir, 'chrome-devtools-mcp');
+    assert.equal(devtoolsRow.subLabel, 'app.asar.unpacked/node_modules/chrome-devtools-mcp');
+    assert.equal(devtoolsRow.isBuiltin, true);
+    assert.equal(devtoolsRow.canParkInVault, false);
+    assert.equal(devtoolsRow.activeProcessCount, 2);
+    assert.equal(devtoolsRow.activePrivateBytes, 101 * MB);
+    assert.deepEqual(devtoolsRow.attributionMethods, ['host-bundled-mcp']);
+
+    const userMcpRow = snap.plugins.find((p) => p.origin === 'user-mcp');
+    assert.ok(userMcpRow);
+    assert.equal(userMcpRow.displayName, 'custom_fs');
+    assert.equal(userMcpRow.subLabel, 'mcp_config.json · custom_fs');
+    assert.equal(userMcpRow.canParkInVault, false);
+    assert.equal(userMcpRow.activeProcessCount, 1);
+    assert.deepEqual(userMcpRow.attributionMethods, ['user-mcp-cmdline']);
+
+    const unknownRow = snap.plugins.find((p) => p.origin === 'unattributed');
+    assert.ok(unknownRow);
+    assert.equal(unknownRow.displayName, '未归属进程 (PID 62001)');
+    assert.equal(JSON.stringify(snap).includes('TEST_NEVER_EXPOSED_TOKEN'), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -36,6 +36,7 @@ let byokLoading = false;
 let byokPendingSwitchIntent = null;
 let byokLabelMode = null; // { kind: 'capture' } | { kind: 'rename', slotId }
 let lastRestartToastJobId = '';
+let nativeTogglePendingRestart = false;
 
 function esc(str) {
   return String(str ?? '')
@@ -274,6 +275,12 @@ function renderHostStatus() {
     toggleBtn.className = 'btn-primary btn-sm';
   }
 
+  if (!hs.running && nativeTogglePendingRestart) {
+    nativeTogglePendingRestart = false;
+  }
+  const slotsPendingEl = document.getElementById('slotsPendingRestartBanner');
+  if (slotsPendingEl) slotsPendingEl.hidden = !nativeTogglePendingRestart;
+
   cancelExitBtn.hidden = !(appState.exitState && appState.exitState.pending);
   renderConvHostNotice();
 }
@@ -310,16 +317,21 @@ function renderSlots() {
   container.innerHTML = filtered
     .map((slot) => {
       const act = slot.primaryActive;
-      const statusDotCls = slot.activeCount > 1 ? 'danger' : slot.activeCount === 1 ? 'ok' : '';
+      const isHostDisabled = Boolean(slot.activeCount === 1 && act && !act.hostEnabled);
+      const isInactive = slot.activeCount === 0 || isHostDisabled;
+      const statusDotCls = slot.activeCount > 1 ? 'danger' : slot.activeCount === 1 && !isHostDisabled ? 'ok' : '';
       const statusText =
         slot.activeCount > 1
           ? `同名冲突 (${slot.activeCount})`
-          : slot.activeCount === 1
-            ? `已激活 · ${act.dir}`
-            : '仅离线';
+          : isHostDisabled
+            ? '已禁用'
+            : slot.activeCount === 1
+              ? `已激活 · ${act.dir}`
+              : '仅离线';
+      const statusTitle = isHostDisabled ? `原生已禁用 · 目录: ${act.dir}` : '';
 
       const badges = [];
-      if (act && !act.hostEnabled) badges.push('<span class="badge warn">原生已禁用</span>');
+      if (act && !act.hostEnabled && !isHostDisabled) badges.push('<span class="badge warn">原生已禁用</span>');
       if (slot.offlineVariantCount > 0) badges.push(`<span class="badge accent">${slot.offlineVariantCount} 离线变体</span>`);
       if (slot.isSelf) badges.push('<span class="badge">维护台自身</span>');
 
@@ -348,8 +360,12 @@ function renderSlots() {
             </div>`
           : '';
 
+      const cardClasses = ['slot-card'];
+      if (slot.hasConflict) cardClasses.push('has-conflict');
+      if (isInactive) cardClasses.push('is-inactive');
+
       return `
-        <article class="slot-card ${slot.hasConflict ? 'has-conflict' : ''}">
+        <article class="${cardClasses.join(' ')}">
           <div class="slot-card-top">
             <div style="min-width:0;flex:1;">
               <div class="slot-title-row">
@@ -357,13 +373,20 @@ function renderSlots() {
               </div>
               <div class="slot-sub">${esc(slot.slotKey)}${act ? ` · v${esc(act.version)}` : ''}</div>
             </div>
-            <span class="status-chip"><span class="dot ${statusDotCls}" aria-hidden="true"></span>${esc(statusText)}</span>
+            <span class="status-chip"${statusTitle ? ` title="${esc(statusTitle)}"` : ''}><span class="dot ${statusDotCls}" aria-hidden="true"></span>${esc(statusText)}</span>
           </div>
           ${badges.length ? `<div class="badge-row">${badges.join('')}</div>` : ''}
           ${variantsHtml}
           <div class="slot-actions">
+            ${
+              act && !slot.isSelf
+                ? isHostDisabled
+                  ? `<button type="button" class="btn-primary btn-sm" data-action="native-toggle" data-dir="${esc(act.dir)}" data-enabled="true" title="调用 agy plugin enable 恢复原生启用">启用</button>`
+                  : `<button type="button" class="btn-control btn-sm" data-action="native-toggle" data-dir="${esc(act.dir)}" data-enabled="false" title="调用 agy plugin disable 原生禁用（保留目录，无需移入离线库）">禁用</button>`
+                : ''
+            }
             ${act ? `<button type="button" class="btn-control btn-sm" data-action="snapshot" data-dir="${esc(act.dir)}">快照</button>` : ''}
-            ${act && !slot.isSelf ? `<button type="button" class="btn-control btn-sm" data-action="park" data-dir="${esc(act.dir)}">停用</button>` : ''}
+            ${act && !slot.isSelf ? `<button type="button" class="btn-control btn-sm" data-action="park" data-dir="${esc(act.dir)}" title="停用并将插件目录移入离线备份库">停用入库</button>` : ''}
             ${slot.variants.length >= 2 || (act && slot.variants.length >= 1) ? `<button type="button" class="btn-ghost btn-sm" data-action="diff" data-slot="${esc(slot.slotKey)}">对比</button>` : ''}
             <button type="button" class="btn-ghost btn-sm" data-action="detail" data-slot="${esc(slot.slotKey)}">管理</button>
           </div>
@@ -381,7 +404,7 @@ function renderOtherTabs() {
 
   const bannerEl = document.getElementById('vaultPathBanner');
   if (bannerEl) {
-    bannerEl.textContent = `v${appState.version || '1.2.1'}`;
+    bannerEl.textContent = `v${appState.version || '1.2.2'}`;
     bannerEl.title = `插件目录: ${appState.paths.pluginsDir}\n离线备份库: ${appState.paths.vaultDir}`;
   }
   const pathsSumEl = document.getElementById('settingsPathsSummary');
@@ -580,10 +603,17 @@ function renderSlotDetail(slotKey) {
     .map(
       (a) => `<div class="variant-row">
         <div class="variant-info">
-          <div class="variant-label">当前激活目录: ${esc(a.dir)} (v${esc(a.version)})</div>
+          <div class="variant-label">当前激活目录: ${esc(a.dir)} (v${esc(a.version)})${a.hostEnabled === false ? ' <span class="badge warn">已禁用</span>' : ''}</div>
           <div class="variant-sub">路径: ${esc(a.path)} · ${a.stats.fileCount} 文件 (${fmtBytes(a.stats.totalBytes)})</div>
         </div>
-        <a class="btn-secondary btn-sm" href="/api/vault/export/variant?slotKey=${encodeURIComponent(slot.slotKey)}&activeDir=${encodeURIComponent(a.dir)}&token=${encodeURIComponent(TOKEN)}">导出 .tar.gz</a>
+        <div class="input-row">
+          ${
+            !slot.isSelf
+              ? `<button type="button" class="${a.hostEnabled === false ? 'btn-primary' : 'btn-control'} btn-sm" data-action="native-toggle" data-dir="${esc(a.dir)}" data-enabled="${a.hostEnabled === false ? 'true' : 'false'}" data-slot-detail="${esc(slot.slotKey)}">${a.hostEnabled === false ? '原生启用' : '原生禁用'}</button>`
+              : ''
+          }
+          <a class="btn-secondary btn-sm" href="/api/vault/export/variant?slotKey=${encodeURIComponent(slot.slotKey)}&activeDir=${encodeURIComponent(a.dir)}&token=${encodeURIComponent(TOKEN)}">导出 .tar.gz</a>
+        </div>
       </div>`,
     )
     .join('');
@@ -769,6 +799,44 @@ document.addEventListener('click', async (e) => {
   try {
     if (action === 'switch') {
       await handleSwitch(btn.dataset.slot, btn.dataset.variant);
+    } else if (action === 'native-toggle') {
+      const dir = btn.dataset.dir || '';
+      const enabled = btn.dataset.enabled === 'true';
+      if (!dir) return;
+      btn.disabled = true;
+      try {
+        const res = await apiFetch('/api/plugins/native-toggle', {
+          method: 'POST',
+          body: JSON.stringify({ dir, enabled }),
+        });
+        for (const slot of appState?.slots || []) {
+          if (slot.primaryActive?.dir === dir) {
+            slot.primaryActive.hostEnabled = enabled;
+          }
+          for (const inst of slot.activeInstances || []) {
+            if (inst.dir === dir) inst.hostEnabled = enabled;
+          }
+        }
+        if (appState?.hostStatus?.running) {
+          nativeTogglePendingRestart = true;
+          const banner = document.getElementById('slotsPendingRestartBanner');
+          if (banner) banner.hidden = false;
+        }
+        renderSlots();
+        const detailSlot = btn.dataset.slotDetail;
+        if (detailSlot && document.getElementById('detailDialog')?.open) {
+          renderSlotDetail(detailSlot);
+        }
+        if (res.manifestDisabledWarning) {
+          showToast(`已调用 agy plugin enable ${dir}，但该插件 plugin.json 中仍声明 disabled: true`, 'warn', 6500);
+        } else {
+          const verb = enabled ? '已写入原生启用' : '已写入原生禁用';
+          const hint = appState?.hostStatus?.running ? '，重启 Antigravity 后生效' : '';
+          showToast(`${verb}「${dir}」${hint}`, 'ok', 3500);
+        }
+      } finally {
+        btn.disabled = false;
+      }
     } else if (action === 'snapshot') {
       const res = await apiFetch('/api/vault/snapshot', {
         method: 'POST',
@@ -1577,7 +1645,10 @@ function renderMemoryTab() {
               })
               .join('');
             const originTag = [
-              p.isBuiltin ? '<span class="badge">内置插件</span>' : '',
+              p.origin === 'builtin-mcp' ? '<span class="badge">宿主内置 MCP</span>' : '',
+              p.origin === 'user-mcp' ? '<span class="badge">用户全局 MCP</span>' : '',
+              p.origin === 'unattributed' ? '<span class="badge warn">未归属进程</span>' : '',
+              p.isBuiltin && p.origin !== 'builtin-mcp' ? '<span class="badge">内置插件</span>' : '',
               p.isSelf ? '<span class="badge">维护台自身</span>' : '',
               p.isInstalled && p.hostEnabled === false ? '<span class="badge warn">原生已禁用</span>' : '',
             ].join('');
@@ -1596,7 +1667,7 @@ function renderMemoryTab() {
                 : '';
 
             const actions = [];
-            if (!p.isBuiltin && p.origin !== 'unattributed') {
+            if (!p.isBuiltin && p.origin !== 'unattributed' && p.origin !== 'builtin-mcp' && p.origin !== 'user-mcp') {
               actions.push(`<button type="button" class="btn-ghost btn-sm" data-action="goto-slot" data-slot="${esc(p.slotKey)}">槽位</button>`);
             }
             if (p.canParkInVault) {
@@ -1606,7 +1677,7 @@ function renderMemoryTab() {
             return `<tr>
               <td data-label="插件名称" data-value="${esc(p.displayName)}">
                 <strong>${esc(p.displayName)}</strong>
-                <div class="variant-sub">${esc(p.dir)}${p.version ? ` · v${esc(p.version)}` : ''}${p.listeningPorts?.length ? ` · 端口 ${p.listeningPorts.join(', ')}` : ''}</div>
+                <div class="variant-sub">${esc(p.subLabel || p.dir)}${p.version ? ` · v${esc(p.version)}` : ''}${p.listeningPorts?.length ? ` · 端口 ${p.listeningPorts.join(', ')}` : ''}</div>
                 <div class="badge-row">${originTag}${flagsHtml}</div>
                 ${procsDetail}
               </td>
@@ -2577,6 +2648,9 @@ function checkLastRestartToast(lastRestart) {
 
   lastRestartToastJobId = lastRestart.jobId;
   if (lastRestart.ok) {
+    nativeTogglePendingRestart = false;
+    const slotsPendingEl = document.getElementById('slotsPendingRestartBanner');
+    if (slotsPendingEl) slotsPendingEl.hidden = true;
     if (lastRestart.kind === 'plugin_switch') {
       const pName = lastRestart.switchedPluginName || lastRestart.slotKey || '插件';
       const vLbl = lastRestart.switchedVariantLabel || lastRestart.variantId || '';
@@ -2938,7 +3012,7 @@ function openByokCaptureDialog() {
   const mask = byokData?.state?.activeCredential?.masked || '•••';
   byokLabelMode = { kind: 'capture' };
   document.getElementById('byokLabelDialogTitle').textContent = `归档当前激活的 Key (${mask})`;
-  byokEditLabelInput.value = `主用 Key (${mask})`;
+  byokEditLabelInput.value = '主用 Key';
   byokEditNoteInput.value = '';
   clearFieldInvalid(byokEditLabelInput, byokLabelError);
   openModal(byokLabelDialog);
@@ -3014,6 +3088,14 @@ document.getElementById('byokRestartDialog')?.addEventListener('close', () => {
 });
 
 document.getElementById('byokRefreshBtn')?.addEventListener('click', () => loadByokState({ forceFresh: true, notify: true }));
+document.getElementById('slotsRestartNowBtn')?.addEventListener('click', () => {
+  openByokRestartDialog({
+    mode: 'restart_only',
+    title: '立即重启 Antigravity 使插件启停生效？',
+    desc: '原生插件配置已写入 config.json，将关闭并重新拉起 Antigravity 以应用全部变更。',
+    allowCredOnly: false,
+  });
+});
 document.getElementById('byokRestartNowBtn')?.addEventListener('click', () => {
   openByokRestartDialog({
     mode: 'restart_only',
